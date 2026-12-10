@@ -1,8 +1,13 @@
 # Binary snapshot format (`.bsqx`)
 
+Use this reference to inspect a binary snapshot. Read the file header before decoding entries. For recovery and
+compatibility work, use the record layout, publication rules, and replica snapshot notes together.
+
 On-disk snapshot files use extension `.bsqx` and filename pattern `snp-NNNNNN.bsqx`.
 
 ## File layout
+
+A cache snapshot uses format version 3. Read the fixed header before processing any records. An unsupported version stops recovery. It is not treated as an absent snapshot.
 
 | Region  | Size     | Value                                      |
 | ------- | -------- | ------------------------------------------ |
@@ -11,17 +16,13 @@ On-disk snapshot files use extension `.bsqx` and filename pattern `snp-NNNNNN.bs
 | records | variable | typed records                              |
 | fileCrc | 4        | CRC32C over `version` + all record bytes   |
 
-CRC32C uses the Castagnoli polynomial (`0x82F63B78`, reflected), matching journal and manifest files.
-
-The file stores no total length. Writer and reader address the file with 64-bit offsets, so its size is limited only by
-the file system; a single record body is at most 1 GiB. A reader accepts only the current format version `3`; a snapshot
-of any other version stops recovery with an error and is never skipped in favor of the journal. See
-[Publish semantics](#publish-semantics) for file creation and the
-[runbook](operational-runbook.md#snapshot-artifacts-and-memory-pressure) for disk headroom.
+The file has no total-length field. Readers use 64-bit offsets, with a 1 GiB limit for a single record body. CRC32C uses
+the reflected Castagnoli polynomial `0x82F63B78`. Allow disk headroom for a new file alongside the published snapshot;
+see the [runbook](operational-runbook.md#snapshot-artifacts-and-memory-pressure).
 
 ## Record layout
 
-Each record is:
+Decode each record by its kind and body length. Check the record body CRC before decoding it. The file checksum covers the version and record bytes.
 
 | Field     | Size      | Description                        |
 | --------- | --------- | ---------------------------------- |
@@ -32,6 +33,8 @@ Each record is:
 
 ## Entry body
 
+The entry record identifies the namespace and key before the encoded cache-entry payload.
+
 | Field     | Encoding                                      |
 | --------- | --------------------------------------------- |
 | namespace | `u16` UTF-8 byte length + UTF-8 bytes         |
@@ -39,6 +42,8 @@ Each record is:
 | entry     | cache-entry blob (see below)                  |
 
 ## Cache-entry blob
+
+Read the entry metadata and then decode its value according to the declared kind.
 
 | Field           | Encoding                                           |
 | --------------- | -------------------------------------------------- |
@@ -54,6 +59,8 @@ Each record is:
 
 ### Value kinds
 
+Use the kind byte to distinguish native scalar values, opaque binary data, and client JSON bytes.
+
 | Kind    | ID | Payload                                                                 |
 | ------- | -- | ----------------------------------------------------------------------- |
 | Null    | 0  | (none)                                                                  |
@@ -63,26 +70,24 @@ Each record is:
 | Int64   | 4  | `i64`                                                                   |
 | Double  | 5  | `f64` IEEE little-endian                                                |
 | Decimal | 6  | `u16` length + UTF-8 invariant decimal text                             |
-| Json    | 7  | `u32` length + one JSON value as UTF-8 text                             |
+| Json    | 7  | `u32` length + client JSON payload bytes                                |
 
-A structured value (an object, an array, a number that does not fit a primitive kind, an arbitrary POCO) is stored as the
-UTF-8 JSON text the client sent, byte for byte: property order, duplicate names, white space and number text are kept, so
-every digit of a number survives a restart and a replica. The text is exactly one JSON value without a byte order mark, with
-valid UTF-8, no comments, no trailing commas and nesting of at most 64 levels. A reader checks this and refuses an entry that
-fails, and it copies the text into its own buffer. Value kinds that are not listed (including `8` and above) are refused.
+The current source copies the JSON-kind payload bytes into owned storage when it materializes an entry. The reader checks
+the length and record structure without parsing those bytes as a JSON document. A client asking for a typed value may
+fail later if the payload cannot be decoded. This differs from the JSON validation in the 0.2.0 release. Unknown kinds,
+including values 8 and above, fail decoding.
 
 ## Historical node outcome body
 
-Current node snapshots contain cache entries. Recovery can read historical outcome records and restores the cache entries.
-
-The current writer starts each body with a state byte. All integer fields below are little-endian.
+The current cache node snapshot writes entries. Recovery recognizes historical outcome records so it can read the entry
+stream. The body starts with a state marker:
 
 | Field       | Encoding                                  |
 | ----------- | ----------------------------------------- |
 | state       | `u8`: `0` = completed, `1` = started      |
 | operationId | `u16` UTF-8 byte length + UTF-8 bytes     |
 
-A completed record (`state = 0`) continues with:
+A completed outcome continues with:
 
 | Field          | Encoding                              |
 | -------------- | ------------------------------------- |
@@ -91,7 +96,7 @@ A completed record (`state = 0`) continues with:
 | responseLength | `i32`, non-negative                   |
 | responseBytes  | `responseLength` raw bytes            |
 
-A started record (`state = 1`) continues with:
+A started record continues with:
 
 | Field          | Encoding                                          |
 | -------------- | ------------------------------------------------- |
@@ -99,50 +104,37 @@ A started record (`state = 1`) continues with:
 | fingerprint    | `u16` UTF-8 byte length + UTF-8 bytes, if present |
 | createdUtc     | `i64` Unix milliseconds UTC                       |
 
-A completed response can contain zero bytes. The record state, identity and fingerprint distinguish such an outcome from a started intent.
-The current reader rejects state-less older record layouts and accepts only file version 3. The implementation is
-[`IdempotencyCodec`](https://github.com/squirix/squirix/blob/02ceba07182faaa815dfba652e30f57bd0528cb3/src/squirix.server/Storage/Snapshot/Binary/IdempotencyCodec.cs).
+A zero-length response can still represent a completed operation. Use the state marker to distinguish it from a started
+intent. The reader accepts this layout in version 3 and refuses the earlier layout without the state marker.
 
 ## Publish semantics
 
-Writes go to `snp-NNNNNN.tmp` and are published to `snp-NNNNNN.bsqx` via
-`IStorageFileOperations.PublishSnapshot` with a no-overwrite move: an existing target fails the publish and is never
-replaced. The index is above both the snapshot the manifest names and every `snp-*.bsqx` file on disk, so an unreferenced
-snapshot left by a crash before the manifest update is skipped, not overwritten, and deleted once a later snapshot is
-published. Retention keeps the snapshot the manifest names and every snapshot file above its index, and deletes the
-files below it. A manifest that names no snapshot makes retention delete none until
-the next snapshot is published.
+The writer creates `snp-NNNNNN.tmp` and moves it to `snp-NNNNNN.bsqx` without overwriting a file. It chooses an index
+above the manifest's index and all completed snapshot files. The manifest then selects the active snapshot.
+
+If a crash leaves a completed file that the manifest does not name, the next writer skips that name. Retention deletes
+snapshots below the published index after the manifest has moved. It keeps files at or above that index. A manifest
+without a snapshot does not remove any completed snapshots until a later publication.
 
 ## Replica-group snapshots
 
-Replica-group recovery snapshots are separate from cache snapshots. Each immutable generation is stored as
-`group.checkpoint-<generation>.snapshot` in the group persistence directory. The snapshot image is:
+A group checkpoint is a separate image used for compaction, recovery, and state transfer. The generation file is
+`group.checkpoint-<generation>.snapshot`. The current source writes version 6; version 5 describes the earlier format.
 
 ```text
 SQRS | version:u8 | payloadLength:u32 | payload | CRC32C(payload):u32
 ```
 
-The current replica snapshot version is 5; its mutation outcomes contain compact booleans, never removed values or Get response bytes.
-This image is also what a state transfer carries. The `group.snapshot.meta` file contains two 4 KiB pointer
-slots. Each stores a magic value, a publication sequence, a snapshot generation ID, local WAL offsets, zero
-padding, and a CRC32C over the preceding slot bytes. The empty generation ID represents recovery from the full WAL.
+All integers are little-endian. The payload starts with configuration generation, last included term and index, commit
+index, and capture time in Unix milliseconds. It then carries length-prefixed group identity, topology fingerprint, and
+resolved outcomes covered by the captured boundary. A configured file-size limit applies; the default is 64 MiB.
 
-All integer fields are little-endian. The payload begins with five fixed 64-bit fields (configuration generation,
-`lastIncludedTerm`, `lastIncludedIndex`, `commitIndex`, and `capturedUtc` in Unix milliseconds), followed by a
-length-prefixed UTF-8 `groupId`, the topology fingerprint, and the resolved idempotency outcomes whose journal index is
-covered by the snapshot. The default maximum accepted file size is 64 MiB, configurable through
-`FollowerLogOptions.MaxSnapshotBytes`.
+The `group.snapshot.meta` file has two 4 KiB pointer slots. Each identifies a published generation and local WAL offsets
+and includes the publication sequence and CRC32C. An empty generation means recovery starts from the full WAL.
 
-`capturedUtc` is the time the outcomes were captured, on the clock that stamped their resolution times. A node that
-restores the snapshot takes the age of each outcome as `capturedUtc` minus its resolution time and keeps counting it on
-its own monotonic clock, so the retention window never depends on how far apart two node clocks are. Time the snapshot
-spends at rest or in transit does not count: a restored outcome may stay replayable longer than its window, never
-shorter, and only while no newer outcome needs its place. A snapshot carrying an outcome resolved after `capturedUtc` is refused as corrupt.
+The reader tries slots from newest to oldest and can fall back when a pointer or image is damaged. Compaction verifies
+the new image before publishing its pointer and retains WAL from the previous image's boundary. The first compaction
+keeps the full WAL. State transfer publishes two independent copies at the incoming boundary before replacing the old WAL.
 
-Recovery checks the pointer slots and tries their referenced snapshots in descending publication order. A torn
-pointer or damaged snapshot can fall back to the preceding generation. Local compaction flushes and verifies the
-new snapshot before publishing its pointer. It retains the WAL from the preceding snapshot boundary so either
-generation can recover every committed index. The first compaction retains the full WAL for the same reason.
-
-State transfer writes two independent copies at the incoming boundary before replacing the old WAL. The old
-snapshot file formats are rejected.
+Outcome age is derived from capture time minus resolution time, then continues on the destination's monotonic clock.
+Time at rest or in transit does not shorten that window. An outcome resolved after capture time makes the image invalid.

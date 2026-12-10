@@ -2,17 +2,17 @@
 
 ## Status
 
-Accepted for M8-01. Product election runs only behind the opt-in `AutomaticFailoverEnabled` switch, which was gated on
-this ADR and on the protocol-model explorer reporting no unexpected counterexamples within documented bounds.
+This record specifies the replica-group protocol and its verification boundaries. Start with
+[Clustering and routing](../clustering.md) for operator decisions. Use this article when you need to reason about
+an election, commit, recovery, or transfer step.
 
 ## Context
 
-Squirix introduces replica sets (RF 1–5) with majority durability and leader authority. A prior informal idea of
-“log shipping plus a local term bump, not Raft” is unsafe: a lone node can inflate a term and create dual leaders or
-lose committed entries.
+A replica group gives one owner range an ordered mutation history. When a node stops or loses its directory, surviving
+members must preserve committed writes and persist enough election state to reject unsafe leadership changes.
 
-M8-01 therefore freezes a Raft-safety-equivalent custom protocol with static membership, an executable C# state model,
-and an NDepend namespace DAG gate before any product election code lands.
+Three boundaries matter during failure analysis: which members can vote, when the elected leader gains authority, and
+which committed state a read can observe. The decision below describes those boundaries and the evidence available for them.
 
 ## Decision
 
@@ -804,12 +804,12 @@ its deadline until a committed record removes it; RF=1 and foundation-only hosts
 
 ## Consequences
 
-- Product election and promotion are active only with the `AutomaticFailoverEnabled` option on; they are off by default.
-- RF>1 mutations replicate through the group log; quorum reads apply only to elected leaders and are enabled only
-  together with automatic failover.
-- RF=1 keeps single-owner behavior without elections.
-- RF=2 cannot elect a replacement after losing one member (majority is two).
-- RF≥3 elects a replacement leader only with the `AutomaticFailoverEnabled` and `QuorumReadsEnabled` options on.
+Recovery reconstructs group authority from durable terms, votes, and the committed log. A member missing the required
+history cannot become an eligible leader until it catches up. Operator procedures must preserve this state together with
+the topology identity; copying older election data into a live deployment can invalidate the protocol's assumptions.
+
+The executable model and product tests cover bounded behaviors and fault histories. Use their stated limits when assessing
+a guarantee. A passing workload does not establish behavior for configurations or histories it never exercised.
 
 ## Alternatives considered
 

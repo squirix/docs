@@ -1,76 +1,58 @@
 # Journal group commit
 
-Persistent nodes use group commit for local journal writes. On a node that uses the local journal for durability, a mutation
-waits for the flush covering its record before applying the change and acknowledging the caller.
+Several writes can share one disk flush. On a node that uses its local journal for durability, each mutation
+waits until that flush covers its record. The node then applies the change and acknowledges it.
 
 ## Defaults
+
+Configure these options through `SquirixServerOptions.Journal` or `Squirix:Cluster:Journal` on a persistent node.
 
 | Setting | Default | Valid values and effect |
 | --- | --- | --- |
 | `Journal.GroupCommitMaxWait` | `00:00:00.002` | Accepts 0 to 100 whole milliseconds. Zero makes waiting writes eligible to flush immediately. |
 | `Journal.GroupCommitMaxBatch` | `32` | 1 to 4096. This many waiting writes trigger an early flush. |
 
-The journal flushes when either threshold is reached. An early flush covers all writes already waiting and can cover
-more than `GroupCommitMaxBatch`.
-
-Before this change, zero selected an individual checkpoint per mutation. An existing explicit zero now preserves
-zero batching delay and allows simultaneous writers to share a flush. An omitted setting now uses 2 ms.
-
-Both are public hosting settings under `SquirixServerOptions.Journal` or `Squirix:Cluster:Journal`. For example,
-`"GroupCommitMaxWait": "00:00:00.002"` sets a 2 ms wait. These settings apply when persistence is enabled. See
-[configuration](configuration.md#journal).
+The first threshold reached submits the flush. It covers all records waiting at that point, including batches larger
+than the threshold. An explicit zero keeps the batching delay at zero and allows simultaneous writes already pending
+to share a flush. Omitting the setting uses 2 ms. See [Journal configuration](configuration.md#journal).
 
 ## Durability guarantee
 
-When the local journal supplies the durability guarantee, a caller or reader sees the new value only after fsync.
+For a mutation that depends on the local journal, the server appends the record, waits for the flush that covers it,
+then applies the mutation in memory. A reader sees the new state only after that flush. A flush failure prevents the
+normal memory apply.
 
-- **Apply after fsync.** A mutation appends, waits for the shared flush, and applies to memory afterwards. Readers see
-  the value only after it is durable. If fsync fails, the mutation leaves the value out of memory.
+The client may stop waiting after the append while the server continues. Losing the response does not establish that
+the mutation failed. See [Consistency](consistency.md#when-a-write-response-is-lost) for how to handle that outcome.
 
 ## Scope and failure behaviour
 
-- **RF>1.** Group commit affects the node cache journal only; replicated writes use the replica group log for durability
-  and skip the per-write cache journal durability wait, including when applying committed entries again.
-  Background log maintenance calls
-  `ReplicaGroupCommitter.FlushAppliedAsync` before persisting the applied index and compacting the group log. That
-  maintenance waits for the cache journal flush; it is not an additional `GroupCommitMaxWait` on every replicated commit.
-- **Cancellation.** After the append, caller cancellation cannot stop the durability wait or memory apply. A client
-  may stop waiting while the write completes.
-- **Shutdown and flush failure.** A graceful stop flushes pending records and lets their writes apply. If the final
-  flush fails or shutdown interrupts it, the caller can receive an unknown commit outcome.
+**Replicated writes.** A group log provides the durability point. A committed write does not wait for the local
+cache journal again on each apply. Group log maintenance waits for the local journal before recording the applied
+boundary and compacting the group log.
+
+**Cancellation after append.** The caller can stop waiting while the flush and memory apply continue. The caller's cancellation does not reverse a mutation already appended.
+
+**Stop or flush failure.** Graceful shutdown drains pending records. If the final flush fails or is interrupted, an
+operation awaiting completion can have an unknown outcome. Use the [lost-response
+guidance](consistency.md#when-a-write-response-is-lost) before sending another mutation.
 
 ## Tuning guide (operator / integrator)
 
-Start with a 2 ms wait and the default batch threshold. An isolated write can incur the full window before its flush. Longer waits can improve throughput at the cost of tail
-latency. Raising the batch threshold can reduce flush frequency under load, but can also make writers wait longer.
+Start with the default 2 ms and 32 records. Measure p99 commit latency at the same offered load and key distribution
+for each setting. A single isolated write can wait the whole window; different keys can share a flush more readily
+than writes queued behind one hot key.
 
-Effects to account for:
+1. Keep the batch threshold at 32 and sweep the wait from zero upward. Compare p99 and throughput.
+2. Pick a wait that fits your latency budget. Vary the batch threshold at that wait while holding the workload fixed.
+3. Check the low-load case separately. You may be waiting for a timer rather than filling a batch.
 
-- **One durability wait per local journal write.** A write using local journal durability waits once, for a flush that covers its mutation frame and other
-  pending writes.
-- **Hot key.** Writers queue for the same key in arrival order and hold it across the durability wait. A hot key
-  completes about one write per fsync. Writers on distinct keys can share a flush when they reach
-  `AwaitDurabilityCommitAsync` together.
-- **Windows timer granularity.** On Windows 10 version 1803 and later (Windows Server 2019 and later) the journal thread
-  waits for the batch deadline on a high-resolution timer, so a partial batch is flushed about `1 ms` after `MaxWait`.
-  Older Windows falls back to a millisecond wait handle that Windows rounds up to the system timer tick (about
-  `15.6 ms`), so `MaxWait = 1 ms` and `5 ms` behave alike there; the journal logs one Information line when this
-  fallback is in use. Linux and macOS use monotonic millisecond waits. Group commit never changes the process-wide timer
-  resolution. A batch that reaches `MaxBatch` flushes at once and does not wait for the timer, so keep concurrency at or
-  above `MaxBatch`.
-
-Suggested sweep:
-
-1. Fix `MaxBatch = 32`, vary `MaxWait` (for example `0`, `1`, `2`, `5`, `10 ms`) and measure throughput and p99 commit
-   latency.
-2. At the best `MaxWait`, vary `MaxBatch` (for example `16`, `32`, `64`, `128`) until throughput stops improving or p99
-   exceeds your budget.
-
-See [journal-single-owner-wal.md](journal-single-owner-wal.md) for the journal thread wait loop.
+Windows with a high-resolution timer can flush partial batches at millisecond granularity; older Windows can round
+waits up to its system timer tick. Linux and macOS use monotonic millisecond waits. Squirix does not change the
+process-wide timer resolution. A full batch can flush before the timer fires.
 
 ### Development benchmarks vs production tuning
 
-Internal benchmarks may use a **minimal non-zero** `MaxWait` (for example `1 ms`) to exercise the group-commit code path
-under concurrent writers. That value is a **regression gate for backend comparison**, not a recommendation for production.
-
-Production integrators should choose `MaxWait` and `MaxBatch` from their own measurements and SLA.
+A small nonzero wait in a benchmark can exercise the code path without representing a production target. Set
+production limits from the latency and throughput you observe on your storage and workload. See the [journal event
+loop](journal-single-owner-wal.md#architecture) for how it schedules a flush.

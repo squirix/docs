@@ -1,12 +1,15 @@
 # API reference
 
-The Squirix client SDK uses a binary protocol over TCP with optional TLS for cache operations. HTTP endpoints serve health and metrics.
+Use this reference to look up operations on a named, typed cache. A read result carries a presence flag because
+a stored null and a missing key are different outcomes. Check that flag before using the value. The SDK sends
+cache operations over binary TCP with optional TLS. Health and metrics use HTTP.
 
 The [`IDistributedCache` adapter](distributed-cache.md) for ASP.NET Core and HybridCache is available on NuGet starting with `0.2.0-preview.1`.
 
 ## Client SDK
 
-Entry point (`Squirix.Client`):
+Open one session with `SquirixClient.ConnectAsync`, then select a named cache and the type your application uses for its values.
+Dispose the session when your application no longer uses it.
 
 ```csharp
 using System;
@@ -20,7 +23,7 @@ await using var client = await SquirixClient.ConnectAsync(new Uri("https://local
 var cache = await client.GetCacheAsync<string>("cache-name", cancellationToken);
 ```
 
-`ICache<T>` methods (v0.1 exported surface):
+Choose the operation according to the result you need:
 
 | Method                                   | Purpose                           |
 | :--------------------------------------- | :-------------------------------- |
@@ -33,17 +36,12 @@ var cache = await client.GetCacheAsync<string>("cache-name", cancellationToken);
 | `RemoveAsync`                            | Delete key                        |
 | `TouchAsync` / `RemoveExpirationAsync`   | Expiration management             |
 
-Prefer `GetValueAsync` for reads with explicit presence.
-
-For application-specific value types, register `SquirixClientOptions.JsonSerializerContexts` before connecting.
-See the runnable example in [Serialization](serialization.md#application-value-types).
+Use `GetValueAsync` to distinguish a missing entry from a stored default value. Register [JSON metadata](serialization.md#application-value-types)
+before creating a session that reads or writes application types.
 
 ### Lookup and conditional results
 
-Check `Found` before interpreting a lookup value. A live entry can contain `null`; `Value == null` alone does not mean
-the key is missing. A missing value-type entry can likewise have a default value such as `0`.
-
-`GetExpirationAsync` distinguishes three states:
+A stored null is a hit. A missing value type can also have a default value such as zero. Use `Found` to distinguish these states.
 
 | Entry state | `Found` | `HasExpiration` | `Expiration` |
 | --- | --- | --- | --- |
@@ -51,56 +49,33 @@ the key is missing. A missing value-type entry can likewise have a default value
 | Live, without TTL | `true` | `false` | `null` |
 | Live, with TTL | `true` | `true` | Remaining `TimeSpan` |
 
-`UpdateAsync`, `TouchAsync`, and `RemoveAsync` return `false` for a missing or expired key; they do not create it.
-`TryAddAsync` returns `false` for an existing live entry, including one whose value is `null`.
-`GetOrAddAsync` also preserves an existing `null`; its result has `Found = true` and `Value = null`.
+`UpdateAsync`, `TouchAsync`, and `RemoveAsync` report false for a missing or expired key. `TryAddAsync` reports false for
+an existing live key, even if its value is null. Use `AddAsync` when the same conflict should raise `CacheConflictException`.
 
 ### GetOrAdd factory execution
 
-`GetOrAddAsync` runs the value factory on the client before sending its get-or-insert request. The server then returns
-the existing value or inserts the proposed value atomically. The factory can therefore run even when the key already
-exists; do not assume that it runs only on a cache miss or use it for side effects that must happen exactly once.
+The SDK prepares a proposed value on the client, then sends a get-or-insert operation. The owner returns the live value
+or inserts the proposal atomically. The factory can run when the key already exists. Keep effects that must happen exactly
+once out of the factory.
 
-Concurrent callers sharing the same client-side cache instance and key share in-flight factory work. Separate client
-sessions or processes can run their factories independently. For cache-aside, call `GetValueAsync` first and load from the source
-on a miss; that sequence alone does not prevent concurrent misses from loading the same data.
+Calls using the same cache instance and key can share an in-flight factory invocation. Canceling one wait does not cancel
+the others. See [Operation deadline](bootstrap-client-failover.md#operation-deadline) for timing and cancellation.
 
 ### Expiration
 
-`AddAsync`, `TryAddAsync`, `SetAsync`, and `GetOrAddAsync` accept `CacheEntryOptions`. For the first three, the
-arguments are `(key, value, options?, cancellationToken)`; `GetOrAddAsync` takes a factory instead of the value.
-`UpdateAsync` changes only the value and preserves the current expiration. `CacheEntry<T>` is a read model, not a
-write-argument overload.
+Choose `Expiration` for a relative lifetime or `ExpiresAt` for an absolute deadline. Passing both to a write is invalid.
+A relative lifetime starts when the server processes the write. The SDK converts an absolute client deadline to time
+remaining; a deadline in the past is rejected. A lookup converts the server's remaining lifetime back to the client
+clock when it reports `ExpiresUtc`.
 
-Set at most one of `Expiration` and `ExpiresAt`. Specifying both throws `ArgumentException` before sending the write.
-Relative expiration is a lifetime applied when the server processes the write; reads do not renew it automatically.
-Use `TouchAsync` to set a new deadline explicitly. This is not automatic sliding expiration.
-
-When `options` is omitted or null, or neither `CacheEntryOptions.Expiration` nor `CacheEntryOptions.ExpiresAt` is set,
-the entry is stored **without expiration** and **does not expire by TTL**. Pass an explicit relative or absolute expiration
-when you need TTL eviction.
-
-An absolute expiration (`CacheEntryOptions.ExpiresAt`, `TouchAsync(key, DateTimeOffset)`) is on the **client clock**. The client
-sends the time left before it, so the entry lives that long even when the client and server clocks disagree. A value that is not
-in the future on the client clock is rejected with `ArgumentOutOfRangeException`. `GetEntryAsync` reports `ExpiresUtc` on the
-client clock too: the server returns the time the entry has left, and the client adds it to its own time.
-
-`SetAsync` overwrites the whole entry, including its expiration: a `SetAsync` without expiration on a key that already has
-a TTL **clears that TTL**, and the key no longer expires. To change only the value and keep the current expiration, use
-`UpdateAsync`.
-
-In v0.1, `ICache<T>` omits batch, scan, watch, counters, tag invalidation, and compare-and-set. For tag
-invalidation through `RemoveByTagAsync`, see [HybridCache across processes](distributed-cache.md#hybridcache-across-processes).
-
-Configuration (`SquirixClientOptions`): endpoints, JWT bearer token provider, custom serializer.
-See [configuration.md](configuration.md) and [serialization.md](serialization.md).
+`SetAsync` replaces the value and expiration together. Without an expiry option it clears any previous TTL.
+`UpdateAsync` preserves expiration. `TouchAsync` sets it explicitly; `RemoveExpirationAsync` clears it.
+Reading a typed cache does not renew expiration. Use the [distributed adapter](distributed-cache.md#expiration-and-errors)
+if you need its sliding expiration policy.
 
 ### Errors returned to applications
 
-Missing keys are normal lookup results: check `Found` on the returned value or entry result. `TryAddAsync` returns
-`false` when the key exists; `AddAsync` throws `CacheConflictException` for the same conflict.
-
-The SDK maps specific server responses to public exceptions:
+A cache miss belongs to the result. A transport failure, rejected write, or canceled operation follows an error path.
 
 | Server response | SDK exception |
 | --- | --- |
@@ -108,16 +83,14 @@ The SDK maps specific server responses to public exceptions:
 | Operation id is reused with a different fingerprint | `OperationIdReuseMismatchException` |
 | `COMMIT_OUTCOME_UNKNOWN` | `CommitOutcomeUnknownException` |
 
-Other transport failures surface as `Squirix.Transport.SquirixTransportException`. Inspect `StatusCode` and `Message`. For example, missing or
-invalid credentials yield `Unauthenticated`, and payload or capacity refusals use `ResourceExhausted`.
-`Squirix.Server` exception types are not the SDK's remote exception contract; applications do not need to reference the
-server package to handle these failures. See [retry and failover behavior](bootstrap-client-failover.md#per-operation-failover-v01-exported-client).
+For other transport failures, inspect `SquirixTransportException.StatusCode` and `Message`. Fix validation and
+authentication errors before trying again. Read [client retry rules](bootstrap-client-failover.md) and
+[unknown write outcomes](consistency.md#when-a-write-response-is-lost) before building application-level retries.
 
 ## Wire contract
 
-The SDK and server share a versioned binary cache codec. See [Architecture](architecture.md) for the client and peer protocol boundaries.
-
-The binary protocol exposes **13** cache operations:
+The SDK and server share a versioned binary codec. Use matching SDK and server packages. Application code normally
+calls the SDK rather than constructing internal frames. The current codec exposes these operations:
 
 | Wire RPC | SDK API | Notes |
 | :-------------------------------- | :-------------------------- | :-------------------------------------------------------------------------------------------------------------------- |
@@ -135,21 +108,14 @@ The binary protocol exposes **13** cache operations:
 | `GetDistributed` | `IDistributedCache.GetAsync` | Reads the current value and renews sliding expiration when applicable. |
 | `RefreshDistributed` | `IDistributedCache.RefreshAsync` | Renews sliding expiration without returning the value. |
 
-Mutations that accept expiration use `SetEntry` / `TryAddEntry` with `CacheEntryWire`. There are no flat `Set` / `TryAdd`
-value-only mutation RPCs on the wire surface.
-
-The server runtime pipeline (`ICacheApi`) is entry-based only (eight methods). Cache handlers translate wire requests into
-that runtime surface; `GetExpiration` and `GetOrAdd` are wire convenience RPCs whose handlers may compose runtime calls
-internally — the client SDK calls one RPC per exported method and does not stitch multiple RPCs together.
-
-Wire operation names use the `BinaryOperation` enum. Public `ICache<T>` methods use their asynchronous API names.
-
-There is no `Contains` RPC. Prefer `GetValueAsync` or `GetEntryAsync` for presence checks (`found=false` is not an
-error). The management listener serves health and metrics. Cache operations use the binary protocol.
+Set and TryAdd send the resulting entry payload. The SDK uses a single cache RPC per exported operation; for example,
+it does not implement GetOrAdd as a remote read followed by a separate remote insert. The server can compose runtime
+calls inside one request. See [Architecture](architecture.md) for the client and peer protocol boundaries.
 
 ### Value encoding
 
-Cache values carry an explicit kind so an empty binary value and a present null stay distinct from a cache miss.
+Presence is separate from the value kind. The encoded kind lets the receiver tell a present null from an empty binary
+payload and reconstruct native scalars without treating them as JSON strings.
 
 | Kind | Used for |
 | :--- | :------- |
@@ -161,31 +127,22 @@ Cache values carry an explicit kind so an empty binary value and a present null 
 | `json_utf8` | JSON values such as objects, arrays, `decimal`, and numbers of a JSON element |
 | `binary_value` | opaque bytes, including an empty byte array (since `0.1.0-preview.11`) |
 
-`json_utf8` holds exactly one JSON value as UTF-8: no byte order mark, valid UTF-8, no comments, no trailing commas, nesting
-of at most 64 levels. The server checks it and refuses anything else with `InvalidArgument` before any durable effect, then
-stores, journals, replicates and returns the very same bytes: it does not parse, reformat or canonicalize the JSON, so every
-digit of a number survives.
+A serializer should produce one UTF-8 JSON value. After 0.2.0, the current server source stores those bytes without
+parsing the JSON at admission or recovery. A client can report a decode error if the stored payload is malformed or
+does not match its requested type. `ICache<object>` reads native integers as `long`, JSON as `JsonElement`, and binary
+values as `byte[]`. A typed `ICache<byte[]>` can also receive binary values.
 
-The SDK sends scalar `JsonElement` values as native kinds where possible. Numbers, objects, and arrays use their raw
-JSON text. `ICache<object>` reads native integers as `long` and JSON values as `JsonElement`. When the server returns
-`binary_value`, both `ICache<byte[]>` and `ICache<object>` read it as `byte[]`.
+The replica-group retry path retains the request's operation ID. The SDK generates it once per call; a caller using the
+wire must meet the operation's identity rules. A reused ID with different mutation content is rejected. A fresh SDK call
+has a fresh identity. On a node without groups, an unconfirmed sent mutation can throw `CommitOutcomeUnknownException`.
 
-A `Remove` response carries only `removed`. A `GetOrAdd` response carries the value only when
-the key already held one (`added=false`, `found=true`); when it added, the caller already has the value.
-
-On a replicated deployment, a mutation carries an `operation_id` of 32 lowercase hexadecimal characters. The SDK
-generates it once per call and uses it for retries. A raw binary client must supply it on replicated mutations and
-distributed adapter access. The replica group rejects a malformed identifier or reuse of the same identifier with a
-different mutation in the same cache and group.
-
-On a node without replica groups, each request is executed against the current state. If an attempted mutation may
-have run and the reply cannot be confirmed, the SDK throws `CommitOutcomeUnknownException`.
-
-The adapter's `GetDistributed` reads the current value on every execution and atomically renews the observed entry
-when necessary. A retry may return newer bytes or a miss. Replicated renewals carry a separate server identity. The
-replica group retains only the boolean result of a committed removal.
+A distributed-cache read may renew sliding expiration atomically with the observed value. If retried, it reads the entry
+again and may return a newer value or a miss.
 
 ### Entry limits (v0.1)
+
+Compare requests using encoded value size. The SDK's serialization can expand a value. The distributed adapter
+sends its byte payload directly. Ingress checks the declared size before allocating the full request body.
 
 | Limit | Value |
 | :---- | :---- |
@@ -195,41 +152,23 @@ replica group retains only the boolean result of a committed removal.
 | Tag key UTF-8 size | 256 bytes |
 | Tag value UTF-8 size | 1024 bytes |
 
-The ingress server checks the serialized value length before admitting the write. Key, expiry, tags and protocol metadata have separate bounds.
-The typed SDK measures the value in its serialized representation, including any serializer expansion. The distributed cache adapter sends bytes directly.
-The v0.1 SDK has no public API for assigning entry tags; the tag limits also apply to raw binary entries.
+The typed SDK does not expose tag assignment. Raw entry writes that contain invalid tags yield `INVALID_ENTRY_TAGS`;
+oversize payloads yield `PAYLOAD_TOO_LARGE`. Other admission failures include `TOO_MANY_REQUESTS`,
+`MEMORY_PRESSURE`, and `JOURNAL_DISK_QUOTA`. Treat these separately from a cache miss.
 
-Violations return stable public codes: `INVALID_ENTRY_TAGS` as `InvalidArgument`, and `PAYLOAD_TOO_LARGE` as
-`ResourceExhausted`. Other live public codes include `INVALID_CACHE_KEY`, `TOO_MANY_REQUESTS`,
-`MEMORY_PRESSURE`, `JOURNAL_DISK_QUOTA`, and the `OPERATION_ID_*` family. Cache **names** still fail as
-`ArgumentException` → `InvalidArgument` without a structured `INVALID_CACHE_NAME` code.
-
-The entry node forwards a request to the key owner. With replica groups, the group can replay a committed outcome
-across leader changes and restarts. The window is at least 30 seconds by the answering node's clock, or at least
-20 seconds after the leader decided it when clocks differ by at most 10 seconds. The SDK's 15-second deadline
-fits inside that window. Conditional requests that produced no commit are evaluated against current state on retry.
-
-The public binary operation names and wire IDs are recorded in a golden snapshot:
-`tests/squirix.server/squirix.server.unit-tests/ApiSnapshots/SquirixBinaryOperations.golden.txt`.
-
-The SDK accepts `https://` endpoints and uses TLS for the binary transport.
-
-When JWT authentication is enabled on the server, set `SquirixClientOptions.BearerTokenProvider` to supply a token for each new physical connection.
-Subsequent RPCs use the bound identity without bearer metadata; see [cache connection authentication](security/connection-authentication.md).
-Setting the client provider does not enable authentication on the server. See [Configuration](configuration.md).
+Replica groups can replay a committed outcome over retries, restart, or leader change. The window is at least 30 seconds
+by the answering node's clock. If node clocks differ by no more than 10 seconds, it is at least 20 seconds after the
+leader decided the write. A conditional operation that produced no committed result may be evaluated against current state
+again. See [client failover](bootstrap-client-failover.md) for the shared 15-second operation budget.
 
 ## Cache keys
 
-Keys are strings of at most 1024 UTF-16 code units (`string.Length`), not 1024 UTF-8 bytes. Null, empty, whitespace-only
-keys and keys containing control characters are rejected with `ArgumentException` by the SDK. Keys are not restricted
-to the ASCII character set required for cache names. Raw binary requests with invalid keys are rejected with
-`InvalidArgument` and the `INVALID_CACHE_KEY` code.
+Measure a key with `string.Length`, which counts UTF-16 code units. The limit is 1024. Null, empty, whitespace-only,
+and control-character keys throw `ArgumentException` at the SDK boundary. A malformed wire key returns
+`InvalidArgument` with `INVALID_CACHE_KEY`. Unlike cache names, valid keys are not limited to ASCII.
 
 ## Cache names
 
-`T` in `ICache<T>` selects client serialization and deserialization; it is not part of the server-side cache identity.
-`GetCacheAsync<Document>("shared", ...)` and `GetCacheAsync<object>("shared", ...)` address the same entries. The server
-does not create a separate namespace for each CLR type or enforce a schema for the cache. Coordinate payload schemas
-between applications, or use distinct cache names for incompatible types.
-
-Validation rules for logical cache names: [cache-name-validation.md](cache-name-validation.md).
+Two clients that open the same name address the same server namespace even if they use different CLR types. The type
+parameter controls serialization in each client. Agree on a payload schema across those clients or use different names
+for incompatible values. See [Cache name validation](cache-name-validation.md) for accepted names and error mapping.

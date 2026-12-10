@@ -1,61 +1,26 @@
 # Cache Name Validation
 
-The SDK and server validate logical cache names at their public boundaries. The rules below apply to new API calls.
+Choose a cache name that every client can send in the same form. The SDK validates it at the API boundary, and
+the server validates it again on receipt. Use this reference to check accepted names and interpret rejections.
 
 ## Rules
 
-Cache names must satisfy all of the following:
+Use 1–128 ASCII characters. Letters, digits, dots, underscores, and hyphens are accepted. The entire names `.` and `..`
+are reserved. Spaces, slashes, non-ASCII characters, and a missing name fail validation.
 
-- Required: null, empty, and whitespace-only names are rejected.
-- Maximum length: 128 characters.
-- Allowed ASCII characters: `A-Z`, `a-z`, `0-9`, `.`, `_`, `-`.
-- Reserved names `.` and `..` are rejected.
+| Name | Result |
+| --- | --- |
+| `users.v2`, `team_42-sessions` | Accepted. |
+| `user sessions`, `équipe`, `users/orders` | Rejected for characters outside the accepted set. |
+| `.`, `..` | Rejected as reserved names. |
 
-Examples of valid names:
-
-- `default`
-- `users`
-- `sessions.v1`
-- `tenant-123`
-- `tenant_123`
-
-Examples of invalid names:
-
-- empty string
-- whitespace-only name (for example three spaces)
-- `tenant-юзер`
-- `tenant/name`
-- `tenant\name`
-- `.`
-- `..`
-- a leading space before `users`
-- a trailing space after `users`
+[Cache keys](api.md#cache-keys) follow a separate set of rules.
 
 ## Error Mapping
 
-Squirix uses deterministic validation messages and does not echo raw untrusted cache-name input.
-
-In-process APIs throw `ArgumentException` with one of these canonical messages:
-
-- `Cache name is required.`
-- `Cache name exceeds the maximum length of 128 characters.`
-- `Cache name contains invalid characters. Allowed characters are A-Z, a-z, 0-9, '.', '_', and '-'.`
-- `Cache name is reserved.`
-
-Transport mapping:
-
-- Binary cache transport: `InvalidArgument`
-
-Current transport note:
-
-- Binary cache requests carry the validated logical cache name; the service is not limited to the `default` namespace.
-- `SquirixClient.GetCacheAsync<T>("users", cancellationToken)` selects a named cache against a remote server.
-  Use `"default"` explicitly when that is the desired name; null, empty, or whitespace-only public names are rejected
-  rather than silently selecting a default. See [Client API](api.md) and [server mode](server-mode.md).
+The SDK rejects invalid names with `ArgumentException`. The binary endpoint returns `InvalidArgument` and does not echo the rejected input. Correct the name before retrying.
 
 ## Upgrade Notes
 
-- Validation rules may change without a deprecation period in **0.x** releases.
-- When replaying the journal or loading a snapshot, recovery maps an empty namespace to `default` and preserves
-  non-empty namespaces. Entries with a legacy name can therefore recover even if new API calls reject that name.
-- The name rules do not change the on-disk format.
+Audit existing application cache names before an upgrade that enforces validation. Change incompatible names
+consistently across clients. Opening the new name does not move data from the old cache.

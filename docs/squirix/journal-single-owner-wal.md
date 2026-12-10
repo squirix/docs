@@ -6,14 +6,13 @@ Accepted — implemented in `JournalCoordinator` (pipelined binary journal).
 
 ## Context
 
-High-throughput write-ahead logs converge on **single ownership**: one thread owns the file handle, byte
-offset, segment rotation, fsync, and durability batching. Producers serialize records and enqueue work;
-they never touch the segment file.
-
-Squirix persistence uses a pipelined binary journal (`docs/journal-binary-format.md`) coordinated by
-`JournalCoordinator` on a dedicated `squirix-journal-io` thread.
+Several application threads can submit journal work concurrently. A single journal I/O thread owns the file handle,
+current offset, and flush order. Producers prepare records and enqueue them. This boundary keeps concurrent writers
+from changing the active segment beneath one another.
 
 ## Architecture
+
+The data path crosses from producers to a bounded queue and then to the journal owner:
 
 ```text
 Mutator threads
@@ -27,11 +26,9 @@ Segment file(s)
 Complete durability waiters
 ```
 
-Manifest roll notifications are handed off to a dedicated manifest publisher thread. The journal thread
-creates the next segment durably (header staged under a temp name and moved into a name that must not exist;
-a torn or invalid leftover of at most a header is deleted first; a valid header or a longer file is reused) before
-starting the manifest publish, without blocking on manifest disk I/O. The new segment becomes the
-active segment only after manifest success.
+During rotation, the owner first creates the next segment with a durable header. The manifest publisher records the
+switch separately. The new segment becomes active only after manifest publication succeeds. An interrupted roll may
+leave a segment behind; recovery repairs an allowed torn tail and refuses nonempty frames beyond the manifest boundary.
 
 ## Invariants (must hold for all journal changes)
 
@@ -81,16 +78,13 @@ active segment only after manifest success.
 
 ## Consequences
 
-- Reasoning about durability reduces to one thread plus a bounded queue.
-- Group commit timer and write batching live in the journal event loop (no `Task.Delay` on the flush
-  path).
-- During recovery, the next segment can be left over from an interrupted roll. After torn-tail repair, startup
-  fails if any segment beyond the one named by the manifest still contains frames.
-- Violating any invariant (e.g. shared `FileStream`, second writer thread) requires an explicit design
-  change and doc update.
+The same journal owner schedules flushes, maintains offsets, and completes queued writes. A producer does not gain
+durability simply by enqueueing a record. It needs completion from the flush that covers it.
+
+A failure drain can overlap an in-flight file write. A faulted append may have left bytes that replay can see, so the
+node treats its outcome as uncertain and requires restart before serving reads again. Preserve this rule if changing
+queue ownership or buffer lifetimes.
 
 ## References
 
-- [journal-binary-format.md](journal-binary-format.md)
-- [journal-group-commit.md](journal-group-commit.md)
-- [persistence.md](persistence.md)
+See the [journal byte format](journal-binary-format.md), [group commit timing](journal-group-commit.md), and [persistence overview](persistence.md).

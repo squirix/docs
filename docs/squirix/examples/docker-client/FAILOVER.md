@@ -1,31 +1,21 @@
 # Try a leader failure
 
-Run a three-node RF=3 cluster, kill a current leader, and verify that the same client session can read existing values
-and write new ones through the two surviving nodes.
+Start a three-node group and stop its current leader while a client is connected. Verify that the two surviving
+nodes can serve an existing value and accept a new write through the same client session.
 
 ## Run
 
-Prerequisites: Docker Desktop with Linux containers, Docker Compose 2.17 or newer, and the .NET SDK pinned in [global.json](https://github.com/squirix/squirix/blob/02ceba07182faaa815dfba652e30f57bd0528cb3/global.json).
-From the repository root:
+Use Docker with Linux containers, Compose 2.17 or newer, and the SDK in the product checkout's
+[global.json](https://github.com/squirix/squirix/blob/develop/global.json). Run from the repository root:
 
 ```text
 dotnet run --file tools/sqr-docker-failover.cs --
 ```
 
-The first run builds the server and client images and downloads their dependencies. It then:
-
-1. Creates an isolated Compose project with fresh data volumes and automatically assigned loopback host ports.
-2. Waits for all three replica groups and their followers to become ready.
-3. Starts the public NuGet client, writes 96 unique keys, and verifies every value.
-4. Uses readiness diagnostics to identify a current leader with replicated data and two caught-up followers. The
-   client's first configured entry node stays running.
-5. Sends SIGKILL to that node's container, after verifying it belongs to this demo project.
-6. Waits for a surviving leader and a ready follower, then resumes the same client session to read all 96 old values,
-   write 96 updates, and verify those updates.
-7. Confirms a surviving node now leads the affected group and saves the evidence.
-8. Removes only this demo's containers, network and disposable data volumes, including on failure.
-
-Example output (the node names and duration can differ):
+The controller creates an isolated three-node project with fresh volumes and loopback ports. It waits for all groups,
+writes and verifies 96 distinct values, then finds a leader with two ready followers. It verifies that the selected
+container belongs to the exercise before stopping it abruptly. Once the group has a new leader, the original SDK
+session reads the old values, writes updates, and verifies them.
 
 ```text
 READY: 96 values written and verified; waiting for leader termination
@@ -34,28 +24,22 @@ PASS: 96 old values read; 96 updates written and verified; batchMs=9211
 VERIFIED: group B moved from B to C
 ```
 
-`batchMs` measures the client batch after the replacement leader becomes ready. The demo adds no application-level retry
-loop; the SDK may retry calls and switch bootstrap endpoints internally. A missing value, wrong value, failed RPC,
-timeout or missing replacement leader makes the command fail instead of printing a successful final verification.
-
-Docker commands have bounded execution times: 15 minutes for image builds, 2 minutes for startup and cleanup,
-30 seconds for other commands, and 15 seconds for log collection. A build timeout still triggers cleanup;
-a log-collection timeout is recorded and does not prevent cleanup. The client signal wait respects its cancellation deadline.
+The run fails on a missing or wrong value, a deadline, or failure to verify leadership change. The SDK can retry
+within its normal operation budget. The controller also bounds image builds, Docker commands, and evidence collection
+so that failures do not keep the exercise running indefinitely.
 
 ## Evidence and limits
 
-The command prints its evidence directory under `artifacts/docker-failover/`. It contains `before.json` and `after.json`
-readiness snapshots, `client.log`, `server.log`, the generated Compose configuration, and `result.json` on success.
-In readiness diagnostics, `copies` is populated on the group leader; its entries show follower readiness and lag.
+Read the printed evidence directory under `artifacts/docker-failover/`. The before and after readiness files identify
+the group leaders. Client and server logs record the operation and process outcomes. `result.json` records successful
+verification. On a leader, `copies` shows follower readiness and lag.
 
-The client uses the sample's public development JWT key and normal TLS verification inside its container.
-The failover tool uses self-signed HTTPS only for diagnostic requests on the disposable loopback ports;
-it does not change your host trust store. Do not use this configuration or its credentials in production.
+The exercise covers one abrupt process loss with a majority still reachable. It does not exercise partitions, majority
+disk loss, or recovery of the former leader. The development credentials and diagnostic TLS exceptions belong to the
+isolated Compose project.
 
-This demonstrates one abrupt process failure with a majority still reachable.
-The scenario does not cover network partitions, recovery after a complete restart, or the return of the old leader.
-The script keeps its containers and volumes in a disposable Compose project. If you forcibly terminate the controller process
-and cleanup cannot run, use the project name and configuration path printed at startup to clean up that demo:
+The controller cleans up its own containers, network, and disposable volumes. If it was forcibly stopped before cleanup,
+use exactly the project name and generated file it printed:
 
 ```text
 docker compose -p <printed-project> -f <printed-evidence-directory>/compose.json down --volumes

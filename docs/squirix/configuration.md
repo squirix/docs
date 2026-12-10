@@ -1,56 +1,36 @@
 # Configuration
 
-Squirix validates node configuration before serving traffic. See [Validation failures](#validation-failures) for
-examples of configuration errors that stop startup.
+Start with the settings file the node actually loads. A change in the wrong file has no effect, and an invalid
+combination can stop startup. Check [file discovery](#file-discovery), then look up a setting together with its
+default and the modes where it applies.
 
 ## File discovery
 
-Squirix discovers `appsettings.json` when starting a node or connecting the SDK with file-based configuration.
+The SDK and host look for `appsettings.json` in the working directory, then `AppContext.BaseDirectory`. Use
+`--settings PATH` on the standalone host when the path is part of the installation. Validate the same file before
+starting. Mount that file read-only in containers.
 
-Search order:
+Keep `Squirix:Client` in the application settings. Put `Squirix:Cluster` and optional node sections in the selected
+base server file. Environment-specific settings override logging. When migrating `Squirix.settings.json`, move its
+`Squirix` object into the base file and update the CLI or mount path.
 
-- Current working directory
-- `AppContext.BaseDirectory`
-
-In Docker, mount settings read-only (for example `docker/node-a/appsettings.json` → `/app/appsettings.json`).
-See [containerization.md](containerization.md) for dev and release image layouts.
-
-The standalone CLI and `SquirixServer.StartAsync()` load `Squirix:Cluster` through `Configurator`.
-The host also loads `Squirix:Resp` and `Squirix:PrometheusMetrics` from the selected settings file.
-An explicit `--settings custom.json` selects the server settings from that file, including RESP, eviction,
-memory pressure, and snapshots.
-Keep all sections in `appsettings.json` in the working directory to apply them together.
-When upgrading an existing deployment, rename `Squirix.settings.json` to `appsettings.json` or move its `Squirix` object
-into your existing `appsettings.json`. Update Docker mounts and CLI arguments that name the old file.
-`appsettings.{Environment}.json` overrides logging settings. Node and SDK settings come from the selected base JSON file.
-`validate-config --settings custom.json --strict` validates optional sections in the named file.
-
-Relative settings and data paths are resolved against the process working directory, not the settings file directory.
-Use paths without `.` or `..` segments, for example `config/node.json` and `data`; paths such as `./data` are rejected.
-CLI listen, persistence, data-directory, replication, and metrics flags apply after loading settings.
-For an embedded node, pass a `SquirixServerOptions` instance to `SquirixServer.StartAsync`. To start from a
-named settings file, first load it with `Configurator.LoadAsync`, then apply any overrides to those options.
+Run `squirix-server validate-config --settings appsettings.json --strict` and address the first reported failure.
 
 ## Background TTL cleanup
 
-`Squirix:Cluster:ExpirationSweepIntervalMilliseconds` controls background removal of expired keys.
-The default is `-1` (disabled). A positive integer enables a pass at that interval in milliseconds.
-For example, `"ExpirationSweepIntervalMilliseconds": 250` schedules four passes per second.
-Embedded hosts can set the same property on `SquirixServerOptions`. Restart the node to apply a change.
-
-Reads still enforce expiration when the worker is disabled. Expired keys that nobody accesses can continue to
-occupy memory and count toward capacity. With cleanup enabled, a local node removes due entries from its deadline
-index. In a replicated group the leader commits expiration tombstones. The interval controls how often a pass starts.
+Set `Squirix:Cluster:ExpirationSweepIntervalMilliseconds` to a positive number of milliseconds to enable the sweep.
+The default, `-1`, disables background cleanup. Reads and writes still apply their expiration rules. See [replicated
+expiry](architecture/replication-consensus.md#expiry) for the cluster path.
 
 ## Server logging
 
-By default, the server writes `Warning`, `Error`, and `Critical` messages to the console.
-To change the default threshold, set `Logging:LogLevel:Default` in `appsettings.json` in the server working directory.
-For example, set it to `Information` to also log informational messages.
+The default console threshold is Warning. Use `Logging:LogLevel:Default` in the server settings to change it, for
+example to `Information` while investigating an incident. Record environment-specific overrides when comparing logs
+between nodes.
 
 ## Remote client (`SquirixClientOptions`)
 
-Add client endpoints to the consuming application's `appsettings.json`:
+List reachable addresses of the same deployment in the application's settings:
 
 ```json
 {
@@ -62,13 +42,13 @@ Add client endpoints to the consuming application's `appsettings.json`:
 }
 ```
 
+Connect using that file:
+
 ```csharp
 await using var client = await SquirixClient.ConnectAsync();
 ```
 
-The SDK reads this file when connecting. Keep it in the working directory or copy it to the application output.
-Use `ConnectFromSettingsAsync` to add a bearer token provider or serializer to the file-based configuration.
-To supply all connection settings in code, use the URI or options callback overload of `SquirixClient.ConnectAsync`.
+Use `ConnectFromSettingsAsync` when you also need to supply a serializer or a token provider. For an entirely code-based configuration, use a URI or callback with `ConnectAsync`.
 
 | Member                   | Purpose                                                                                                                                              |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -77,11 +57,7 @@ To supply all connection settings in code, use the URI or options callback overl
 | `Serializer`             | Per-session `ISquirixSerializer`; null uses default JSON for that client. See [serialization](serialization.md).                                     |
 | `JsonSerializerContexts` | Source-generated metadata for application value types used by the default serializer. See [Serialization](serialization.md#application-value-types). |
 
-To use a local .NET development certificate, create or trust it with
-`dotnet dev-certs https --trust`.
-
-Example (requires a JWT in `SQUIRIX_CLIENT_JWT`, for example `export SQUIRIX_CLIENT_JWT=...` /
-`set SQUIRIX_CLIENT_JWT=...`):
+This example reads a token from the environment. For a long-running client, replace that lookup with a provider that can refresh credentials on reconnect.
 
 ```csharp
 using System;
@@ -108,10 +84,6 @@ await using var client = await SquirixClient.ConnectAsync(
     },
     cancellationToken);
 ```
-
-Client authentication uses `BearerTokenProvider` once per new physical connection when the server requires JWT authentication.
-RPCs then use the connection identity without bearer metadata. See [cache connection authentication](security/connection-authentication.md)
-for credential refresh, transport compatibility and migration from per-RPC authentication.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="memory-pressure-squirixsettingsjson"></a>
@@ -178,8 +150,8 @@ Example fragment:
 
 ## Cluster settings
 
-`Squirix:Cluster` is loaded by `Configurator` (`TryLoadFromFileAsync`, `LoadFromFileAsync`) for the
-standalone host and `SquirixServer.StartAsync()`.
+Configure the same topology on all peers, with a local node ID and URI for each server. The CLI and embedded
+file-based host read the `Squirix:Cluster` section into the same options model.
 
 | Field                      | Type     | Default                                | Validation                                                                                                                                                                            |
 | -------------------------- | -------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -198,15 +170,6 @@ standalone host and `SquirixServer.StartAsync()`.
 | `Backpressure`             | object   | see below                              | Optional; keys and validation are listed in [Backpressure](#backpressure)                                                                                                             |
 | `Journal`                  | object   | see below                              | Optional; keys and validation are listed in [Journal](#journal)                                                                                                                       |
 
-CLI validation:
-
-- `squirix-server validate-config --settings PATH` validates `Squirix:Cluster` only.
-- `squirix-server validate-config --settings PATH --strict` also validates optional `MemoryPressure`, `Snapshot`, and
-  `PrometheusMetrics` sections when they are present. Host startup also resolves `MaxEstimatedCacheBytes` for binary
-  transport buffer limits even with accounting disabled. The limit defaults to 80% of available process RAM.
-
-Example:
-
 ```json
 {
     "Squirix": {
@@ -224,18 +187,11 @@ Example:
 }
 ```
 
-For local standalone hosts, `tcp://localhost:5001` is the default public listen URL. Use `--tls` or an explicit `https://` origin to enable TLS.
-In Docker Compose and other container
-networks, set `Uri` and the local peer entry to the **service hostname** reachable by other nodes (for example
-`https://squirix-node-a:5000`), not `https://0.0.0.0:5000`. The local peer `Uri` must exactly match `Cluster.Uri`.
-
-When exposing a container to host client apps: map the primary HTTPS listener (for example host **5001** → container **5000**)
-for binary cache clients. Publish the management port separately for health and metrics. See [containerization.md](containerization.md).
+Validate the settings for each node before first startup. Use `--strict` to check the optional supported sections as well.
 
 ## Hosting options (`SquirixServerOptions`)
 
-Pass these options to `SquirixServer.StartAsync(options)`, or use the `Squirix:Cluster`
-section in settings (mapped into the same options model).
+Pass these settings to `SquirixServer.StartAsync(options)` or load the equivalent `Squirix:Cluster` file section.
 
 | Field                      | Type     | Default                  | Validation                                                                                                                                                                            |
 | -------------------------- | -------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -256,16 +212,9 @@ section in settings (mapped into the same options model).
 | `WaitForRecovery`          | bool     | `true`                   | Any boolean; applies when persistence is enabled                                                                                                                                      |
 | `DataDirectory`            | string?  | `null`                   | Optional path when persistence is enabled; requires `UsePersistence()`                                                                                                                |
 
-Call `options.UsePersistence()` (or `options.UsePersistence("data")`) to enable journal/snapshot persistence. The standalone
-host accepts `--persist`; `--data-dir` requires `--persist`.
-
-`ReplicaCount`, `ConfigurationGeneration`, `AutomaticFailoverEnabled`, and `QuorumReadsEnabled` have no CLI flag; the
-standalone host reads them from `Squirix:Cluster:ReplicaCount`, `Squirix:Cluster:ConfigurationGeneration`,
-`Squirix:Cluster:AutomaticFailoverEnabled`, and `Squirix:Cluster:QuorumReadsEnabled`. The first RF>1 start records
-the replica count and the generation in the [activated topology stamp](#activated-topology-stamp-topologystamp), and
-the two switches through its topology fingerprint; later RF>1 starts with a different value are refused.
-
-Example:
+Enable persistence with `UsePersistence("data")` or `--persist --data-dir data`. `--data-dir` on its own does not enable
+persistence. Set replica count, configuration generation, and read/election options through the settings model; there
+are no direct CLI overrides for those fields.
 
 ```csharp
 var options = new SquirixServerOptions
@@ -277,38 +226,23 @@ options.UsePersistence("data");
 await using var server = await SquirixServer.StartAsync(options);
 ```
 
+Once activated, a replicated directory verifies these settings against its
+[topology stamp](#activated-topology-stamp-topologystamp).
+
 ### Replication opt-in (`ReplicationEnabled`)
 
-RF>1 replication activates only when explicitly opted in. `ReplicationEnabled` defaults to `false`: starting
-with `ReplicaCount` greater than one and without the opt-in fails fast naming the switch. For RF>1 the opt-in
-error is reported only after the persistence and mTLS prerequisite checks. RF=1 nodes run
-with or without it. The standalone host accepts `--enable-replication`; the settings key is
-`Squirix:Cluster:ReplicationEnabled`.
+Set `Squirix:Cluster:ReplicationEnabled` or `--enable-replication` for RF greater than one. The default is false.
+Persistence and mTLS are also required; validation may report those first. RF=1 does not need this opt-in.
 
 ### Automatic failover and quorum reads
 
-`AutomaticFailoverEnabled` and `QuorumReadsEnabled` default to `false`. With both off, the owner of each key leads its
-replica group for the lifetime of the topology and serves reads from its local state; while the owner is down, writes
-to its group fail.
+Both switches default to false. With them off, the configured owner leads its group and serves from local state. If
+that owner stops, there is no election to take over its range. With both on, eligible members can elect a new leader,
+and a read must be confirmed by a majority.
 
-With both on, the members of each replica group elect a new leader when the current leader goes silent, and a read of
-a replicated key is confirmed by a majority of its replica group before it is served, so it observes every write
-committed before it. A node that cannot reach a majority of a group refuses current reads and writes for that group.
-
-Validation refuses every other combination in `SquirixServerOptions.Validate()`, settings loading, `validate-config`,
-and at host startup:
-
-- `AutomaticFailoverEnabled` requires `QuorumReadsEnabled`, and `QuorumReadsEnabled` requires
-  `AutomaticFailoverEnabled`: set both or neither.
-- `AutomaticFailoverEnabled` requires `ReplicaCount` of at least 3: groups of one or two replicas never elect a leader.
-  RF>1 already requires persistence, cluster mTLS, and `ReplicationEnabled`.
-
-Every node of a cluster must use the same values. Both switches are inputs of the topology fingerprint: a node
-configured differently refuses replication with its peers, and the
-[activated topology stamp](#activated-topology-stamp-topologystamp) refuses a start that changes them on an existing
-data directory. Turn them on when the cluster is created, on empty data directories. There is no CLI flag; the
-settings keys are `Squirix:Cluster:AutomaticFailoverEnabled` and `Squirix:Cluster:QuorumReadsEnabled`. A fragment
-of the cluster section (identity and peers omitted):
+Set both switches to the same value on every node. Enabling either requires RF of at least three and the usual
+persistence, mTLS, and replication opt-in. The switches affect the fingerprint, so enable them on empty data
+directories. Use `Squirix:Cluster:AutomaticFailoverEnabled` and `Squirix:Cluster:QuorumReadsEnabled`:
 
 ```json
 {
@@ -324,26 +258,17 @@ of the cluster section (identity and peers omitted):
 }
 ```
 
-A member stops routing to a leader it has not heard from for one election timeout and waits for the next one; a follower
-without a live leader answers `Unavailable` (no leader) instead of a stale-owner hint that names the silent leader.
+See [Clustering](clustering.md#automatic-failover) for the failure and readiness behavior.
 
 ### Forward connect timeout (`ForwardConnectTimeout`)
 
-`ForwardConnectTimeout` bounds how long a client call this node forwards to another cluster node waits for a new
-connection to that node to be established, before any TLS handshake. The default is 500 milliseconds; the settings key is
-`Squirix:Cluster:ForwardConnectTimeout` (for example `"00:00:00.500"`). It must be at least 10 milliseconds and at most
-500 milliseconds, so the default is also the maximum and the setting can only be lowered. A wait for a leader ends 1 second
-before the call deadline, so a forward started after it can have only that much time left; half of it goes to the dial and
-the rest to the wait for the admission gate and to the refusal reaching the caller. A node whose host is down or drops
-connection attempts then fails the connect before the forward's deadline. A first forward with less deadline left than the
-connect timeout, or a host that accepts TCP but hangs in the TLS handshake, can still end as a deadline. A connect that fails sends nothing to the peer, so the forward fails as unavailable
-with the detail `owner_unreachable` instead of an ambiguous timeout. After a connect timed out, further forwards to the
-same node fail the same way at once for one more bound, instead of each waiting for it in turn.
+Set `Squirix:Cluster:ForwardConnectTimeout` to bound the dial of a new peer connection, including resolution and each
+resolved address but excluding the TLS handshake. The default is 500 ms, and the accepted range is 10–500 ms.
 
-- Name resolution and the attempts on every resolved address count against the bound, so a slow resolver or a peer name
-  with several addresses uses it up sooner.
-- The dial timeout covers new connections. Existing peer calls use the forwarded operation deadline.
-  An in-flight call that loses its response after sending can have an ambiguous outcome.
+The call's remaining deadline still applies. A leader wait leaves a margin before the deadline; at most half that
+margin is available to dial. A refused dial can report `owner_unreachable` before any peer request was sent. Repeated
+forwards to a peer whose dial timed out can fail immediately during a short interval. A stalled TLS handshake or a
+call with less time remaining can still end as a deadline.
 
 ### Activated topology stamp (`topology.stamp`)
 
@@ -401,30 +326,18 @@ RF=1 journal state under an RF>1 configuration, without starting the node; it ex
 
 ### Recovery startup (`WaitForRecovery`)
 
-When persistence is enabled and `WaitForRecovery` is `true` (default), the node blocks serving until hosted journal
-replay completes.
+With persistence on, the default `true` waits for recovery before startup completes. With `false`, replay runs in the
+background, but reads and mutations still wait on the recovery gate. `/health/live` can answer while
+`/health/ready` remains unhealthy with `journal_recovery`.
 
-When `WaitForRecovery` is `false`, replay runs in the background:
-
-- journal mutations wait on the startup gate (unchanged).
-- Cache reads wait on the same gate until replay completes.
-- `/health/ready` stays **Unhealthy** until the gate opens (`journal_recovery` check).
-- `/health/ready` also reports **Unhealthy** for fatal durability maintenance failures (`journal_maintenance`),
-  including a journal pipeline latched as failed (for example a failed fsync; the node cannot commit until restart
-  and the check description names the failure), or fatal snapshot trigger failure.
-  A snapshot that fails with a failure that can pass (for example a full disk) does not stop the node: it is retried with
-  backoff and `/health/ready` reports **Degraded** until one succeeds.
-- `/health/ready` reports **Degraded** (HTTP `200`, body `Degraded`) while one journal write or flush has been in
-  progress for at least `JournalStallDegradedThreshold`, and returns to **Healthy** once it completes. See
-  [diagnostics.md](diagnostics.md).
-- `/health/live` remains available for process liveness.
-
-Use non-blocking recovery only when load balancers honor `/health/ready` and callers tolerate delayed read availability
-during startup.
+Fatal maintenance failure, such as a latched journal flush error, makes the node unready. A retriable snapshot failure
+or a journal operation that crosses the stall threshold can report `Degraded` (HTTP 200) while the process continues.
+See [Diagnostics](diagnostics.md#readiness-details) for check names. Use background recovery only when traffic routing
+honors readiness or callers can tolerate waiting.
 
 ## Node settings file (`appsettings.json`)
 
-The following optional settings are available at startup.
+These server sections configure features beyond node identity and peer placement. Keep the settings in the same base file and pass that file to startup and validation.
 
 | Section | Loaded from `appsettings.json`? | Notes |
 | --- | --- | --- |
@@ -437,15 +350,13 @@ The following optional settings are available at startup.
 | Journal group commit | Yes, as `Squirix:Cluster:Journal` | A property of `SquirixServerOptions`, see [Journal](#journal) |
 | Journal metrics exporter interval | No | Fixed at 5 seconds |
 
-`squirix-server validate-config --settings appsettings.json --strict` validates optional `MemoryPressure`, `Snapshot`, and `PrometheusMetrics`
-sections together with cluster settings. Validation checks `CacheEviction` in both standard and strict mode.
+Use `squirix-server validate-config --settings appsettings.json --strict` to catch invalid combinations before replacement.
 
 ### Persistence (host defaults)
 
-When persistence is enabled (`UsePersistence()` / `--persist`), the node uses internal `PersistenceOptions` defaults.
-There is **no** `Squirix:Persistence` JSON merge in public hosting — putting a Persistence object in
-`appsettings.json` has no effect. Data directory comes from `SquirixServerOptions.DataDirectory` / `--data-dir`
-(otherwise the host resolves a per-node default under local app data).
+The host selects its storage defaults when persistence is enabled. `Squirix:Persistence` is not a public JSON
+settings section. Select the data directory with `DataDirectory` or `--data-dir`, and configure group commit through
+the [public journal options](#journal).
 
 | Field                         | Type   | Default in node host                                       | Validation                                                                                                                                 |
 | ----------------------------- | ------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -459,24 +370,13 @@ There is **no** `Squirix:Persistence` JSON merge in public hosting — putting a
 | `ReplicaLogCompactionEntries` | int    | `100000`                                                   | `> 0` (RF>1: entries in each served replica group log that trigger its compaction)                                                         |
 | `ReplicaLogRetentionMaxMb`    | int    | `1024`                                                     | `>= ReplicaLogCompactionMb` (RF>1: group log size of a led group past which followers not ready or behind stop holding it)                 |
 
-Additional host defaults (also not merged from `appsettings.json`):
+The journal write coalescer can grow to 16 MiB. Larger frames bypass it. An individual write or flush that stays in
+progress for five seconds can degrade readiness. Retention cleanup tracks consecutive failures and a rolling window
+of failures.
 
-- `JournalWriteBatch` — `16777216` (16 MiB); `> 0`; cap of the journal write-coalescing buffer, which starts small and grows on demand up to this cap (larger frames bypass coalescing)
-- `RetentionCleanupDegradedWrites` — `3`; `> 0`; consecutive retention-cleanup write failures before degraded readiness
-- `RetentionCleanupDegradedWindowFailures` — `5`; `> 0`; failures inside the sliding window before degraded readiness
-- `RetentionCleanupDegradedWindowMinutes` — `15`; `> 0`; sliding window used with `RetentionCleanupDegradedWindowFailures`
-- `JournalStallDegradedThreshold` — `5` seconds; `> 0`; how long one journal write or flush may stay in progress before
-  `journal_maintenance` reports readiness **Degraded**
-
-`JournalMaxTotalBytesMb` soft high-water for `/health/ready/details` is fixed at 80% of this limit. Durable writes
-that would exceed the hard cap are rejected with `JOURNAL_DISK_QUOTA` (`ResourceExhausted`). Quota pressure alone does
-not change readiness. See [Journal disk quota](operational-runbook.md#journal-disk-quota) for operator guidance.
-
-At the same high-water mark (80% of `JournalMaxTotalBytesMb`, or of `JournalMaxSegmentCount`) the node takes a snapshot, whatever
-the snapshot triggers say, and pauses an incoming state transfer. Keep `JournalMaxSegmentMb` plus the largest journal frame
-below that mark. Use a frame allowance of 514 MiB without replication or 34 MiB with replication. The node warns at startup when it does not fit.
-
-Journal group commit is configured through the [Journal](#journal) section. See [journal group commit](journal-group-commit.md) for how it works.
+Journal high water is 80% of the configured host quota. The hard cap rejects a durable append with
+`JOURNAL_DISK_QUOTA`. Quota pressure alone does not make the node unready. Follow the
+[quota runbook](operational-runbook.md#journal-disk-quota) to check snapshot and retention progress.
 
 ### Cache eviction
 
@@ -510,8 +410,7 @@ supports those [journal frames](journal-binary-format.md) when reopening the dat
 
 ### Snapshot
 
-Optional `Squirix:Snapshot` object merged when present. `TriggerOptions` has no `Enabled` flag — snapshot triggering
-uses the fields below (omit the section to keep host defaults).
+Set trigger thresholds under `Squirix:Snapshot`. Omit the section to use the default triggers. The options have no separate `Enabled` flag.
 
 | Field                        | Type            | Default in node host | Validation     |
 | ---------------------------- | --------------- | -------------------- | -------------- |
@@ -523,24 +422,12 @@ uses the fields below (omit the section to keep host defaults).
 | `LatencySloMilliseconds`     | double          | `0`                  | finite, `>= 0` |
 | `LatencyThrottleDuration`    | TimeSpan string | `00:00:10`           | `>= 0`         |
 
-A retriable snapshot failure, such as a file-access error, is logged at `Error` and retried with exponential backoff
-capped at 60 seconds. Consecutive failures appear in `squirix_snapshot_consecutive_failures{node}` and make readiness
-**Degraded**. A successful snapshot clears that state; a skipped attempt does not.
-
-An error outside the retriable set, or a snapshot failure while the journal pipeline is latched as failed, stops the
-snapshot service and makes readiness **Unhealthy**. The host process can remain running, so liveness alone does not show
-that snapshots are working; investigate the logged cause before restarting. While snapshots cannot complete, retention
-cannot advance and the journal can reach its quota, refusing durable writes with `JOURNAL_DISK_QUOTA`. See
-[snapshot failure handling](operational-runbook.md#snapshot-artifacts-and-memory-pressure).
+Inspect snapshot age, active capture, and consecutive failure counts rather than inferring success from a trigger
+interval. Journal pressure can trigger a snapshot under [separate rules](persistence.md#snapshots).
 
 ### Journal
 
-Journal group commit is configured through `SquirixServerOptions.Journal` (`SquirixServerJournalOptions`) or the
-`Squirix:Cluster:Journal` settings object; every key is optional and keeps the default listed below. Group commit lets
-concurrent RF=1 durable mutations share a node journal flush. A durability wait can add up to `GroupCommitMaxWait`
-before the flush starts; the flush itself takes additional time.
-Persistent nodes always use group commit for the local journal. Omitting the wait selects a 2 ms window.
-With an explicit zero, the journal flushes already waiting writes together as soon as it can. Changes apply on the next host start.
+Configure shared durability flushes under `Squirix:Cluster:Journal` or through `SquirixServerOptions.Journal` on embedded nodes.
 
 ```json
 {
@@ -561,15 +448,8 @@ With an explicit zero, the journal flushes already waiting writes together as so
 | `GroupCommitMaxWait`  | TimeSpan | `00:00:00.002` | `0..100` whole milliseconds. Zero adds no batching delay. |
 | `GroupCommitMaxBatch` | int      | `32`           | `1..4096`; reaching the batch threshold triggers a flush  |
 
-`TimeSpan` values are strings in `[d.]hh:mm:ss[.fffffff]` form; a number is rejected and the error names the field.
-A bare `"5"` is read as five days and rejected by the range check. With RF>1, this setting affects the node cache journal,
-not the replica group log. Replicated applies skip the per-write cache journal durability wait; background log maintenance
-waits for that journal before advancing its persisted applied index. See
-[group commit scope](journal-group-commit.md#scope-and-failure-behaviour).
-
-Unknown keys in the `Journal` object fail loading, and `Journal` must not be `null`. Invalid values fail host startup,
-`validate-config`, and settings loading. For example, an invalid wait reports:
-`Journal GroupCommitMaxWait must be zero or between 1 and 100 whole milliseconds (for example "00:00:00.005").`
+Zero wait makes pending writes immediately eligible; writes already pending can still share a flush. Compare p99
+latency and throughput at a fixed workload before changing the thresholds.
 
 ### Backpressure
 
@@ -624,7 +504,8 @@ The entry node also limits forwarded calls per owner to half of `MaxInFlight` (a
 that finds all of them taken is refused at once with `peer_busy` and does not wait while holding its admission slot, so a
 slow or hung owner cannot pin more than that many slots. The entry node sends each forwarded call once and does not
 retry it against the owner; the Squirix client retries transient failures (`Unavailable`, `Internal`, `ResourceExhausted`
-and deadline expiry) for eligible requests. On replicated hosts, mutating retries carry the same operation ID. A raw binary caller that does not use the Squirix client must retry them
+and deadline expiry) for eligible requests. On replicated hosts, mutating retries carry the same operation ID. A raw
+binary caller that does not use the Squirix client must retry them
 itself.
 
 | Field                         | Type            | Default        | Validation                                       |
@@ -656,28 +537,22 @@ never queued. Forwarded owner calls are never queued on the owner (see above). A
 
 ### Journal metrics exporter
 
-When persistence and metrics collection are enabled, the journal segment count and size gauges are refreshed from disk
-every 5 seconds. The interval
-is fixed and not loaded from `appsettings.json`.
+With persistence and metrics enabled, the exporter reads segment count and size every five seconds. This interval is
+fixed. Use the resulting gauges with `journalDisk` in readiness details to track retained bytes.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="prometheus-metrics-squirixsettingsjson"></a>
 
 ### Prometheus metrics (`PrometheusMetrics`)
 
-Squirix server metrics collection is disabled by default. Enable it at startup with `squirix-server run --metrics`,
-or set `SquirixServerOptions.MetricsEnabled` in the embedded hosting configuration callback.
-
-Prometheus HTTP export is a separate opt-in. Set `Squirix:PrometheusMetrics:enabled` to `true` in the settings file
-or set `SquirixServerOptions.PrometheusMetricsEnabled` in the callback. The server exposes the scrape endpoint
-when both collection and export are enabled. Use `PrometheusMetricsPath` in the callback to customize the path.
+Enable server collection with `--metrics` or `MetricsEnabled`. Then enable HTTP export through
+`Squirix:PrometheusMetrics:enabled` or `PrometheusMetricsEnabled`. Both switches must be on. The HTTP path is
+configurable through the hosting options.
 
 | Field     | Type   | Default in node host | Validation                                              |
 | --------- | ------ | -------------------- | ------------------------------------------------------- |
 | `Enabled` | bool   | `false`              | Any boolean                                             |
 | `Path`    | string | `/metrics`           | Non-empty, must start with `/` when `Enabled` is `true` |
-
-Example fragment:
 
 ```json
 {
@@ -689,22 +564,6 @@ Example fragment:
     }
 }
 ```
-
-Access control is not configurable: loopback clients may scrape anonymously; all other clients must authenticate with
-the same JWT bearer token used for cache routes (see
-[diagnostics — Metrics route](diagnostics.md#metrics-route)).
-
-**Loopback trust assumption:** anonymous loopback scrapes assume the host is **single-tenant** and that any local
-process reaching `127.0.0.1` / `::1` is trusted. On **shared or multi-tenant** hosts, another tenant's process can
-scrape `/metrics` without JWT and read operational data. Mitigations: bind the primary listener to loopback only when
-appropriate, leave `PrometheusMetrics.enabled` set to `false` and export through OpenTelemetry or `MeterListener`,
-or run nodes on dedicated hosts. There is no settings flag to require JWT for loopback
-scrapes — the tradeoff is intentional for same-host Prometheus ergonomics.
-
-Privacy is not configurable either: HTTP `/metrics` always uses the public scrape profile (`cache` and `exception_type`
-labels are stripped before export). See [diagnostics — Scrape privacy model](diagnostics.md#scrape-privacy-model).
-
-Remote Prometheus example (`prometheus.yml`):
 
 ```yaml
 scrape_configs:
@@ -720,7 +579,9 @@ scrape_configs:
     metrics_path: /metrics
 ```
 
-See [diagnostics](diagnostics.md#metrics-route) for scrape semantics and security notes.
+Scrape the management endpoint. Remote clients need a valid JWT; processes on loopback can scrape anonymously even
+when JWT is configured. There is no option to require JWT for loopback scrapes or expose identifying cache and
+exception labels over HTTP. See [Diagnostics](diagnostics.md#metrics-route) for the full access model.
 
 ## In-process test hosts
 
@@ -759,44 +620,26 @@ Moving existing data to an activated replicated topology requires an empty data 
 
 ### Loopback trust model
 
-The **listen address** determines whether the node can start without external authentication. A loopback bind
-(`localhost` or an IP loopback address) permits startup without JWT. With JWT configured, binary cache calls require
-a valid token even on loopback. A non-loopback bind requires JWT configuration at startup.
+The listen address decides whether the server can start without JWT. A loopback bind can start without it; a remote
+bind requires configuration. Once JWT is enabled, binary cache connections authenticate even from loopback.
 
-The **client connection address** determines access to `/metrics` and `/health/ready/details`. Loopback clients
-can access both anonymously even when JWT is configured. Remote requests without an authenticated identity
-receive `401`. Basic health probes remain anonymous. See [Diagnostics](diagnostics.md#health-routes).
-
-A loopback bind trusts every local process with access to that listener when cache authentication is off.
-Use it only for trusted local development or tests.
-
-Listen binding follows the host form. An IP literal such as `127.0.0.1` or `[::1]` binds exactly that address, and a bind
-failure fails node start. The name `localhost` requests loopback binding. This
-tolerates a host without an IPv6 loopback interface; use an IP literal when the node must serve on one specific family.
+The management access policy is separate. Same-host scrapes of details and metrics are anonymous. Remote scrapes
+need bearer credentials, and basic health probes remain anonymous. Use an IP literal to select a specific address
+family. `localhost` requests loopback and can tolerate an unavailable IPv6 loopback interface.
 
 ### External authentication
 
-JWT authentication is enabled by `SQUIRIX_JWT_AUTHORITY` or a valid `SQUIRIX_JWT_SIGNING_KEY`, not by audience alone.
-Setting only `SQUIRIX_JWT_AUDIENCE` does not protect cache routes on a loopback listener. Symmetric mode also requires
-an issuer and audience; authority mode requires an audience. Token lifetime validation allows two minutes of clock skew.
+Choose `SQUIRIX_JWT_AUTHORITY` or configure a valid `SQUIRIX_JWT_SIGNING_KEY`. An audience alone does not turn
+authentication on. Symmetric validation also needs an issuer and audience; authority mode needs an audience.
+Validation allows two minutes of clock skew.
 
-- Operational routes (`/health`, `/metrics`) are served on the separate management listener.
-- When remote cluster peers are configured (`Peers[]` contains at least one node other than the local `NodeId`),
-  internode mTLS is required at startup. Peer binary traffic uses the dedicated internal TLS listener
-  (`SQUIRIX_CLUSTER_MTLS_INTERNAL_PORT`) with required peer client certificates. Each node certificate CN must match
-  its `Cluster.NodeId`; peer certificates are accepted only when they chain to the cluster CA and their CN matches the
-  expected peer `NodeId`. Outbound `ClientPool` calls attach the local node certificate and apply the same trust and
-  identity checks to peer server certificates. Standalone nodes without remote peers do not require cluster mTLS
-  material. The primary listener keeps external client behavior unchanged.
-- Deployment, rotation, and dev certificate generation for **internode mTLS** are documented in
-  [security/internode-mtls.md](security/internode-mtls.md). Squirix consumes externally managed cluster certificates;
-  it does not act as a production CA. Internode trust requires the PEM cluster CA at
-  `SQUIRIX_CLUSTER_MTLS_CA_PATH` and certificate CN equal to the expected cluster `NodeId`.
-- **External JWT** signing, blast radius, and rotation (symmetric vs OIDC) are documented in
-  [security/jwt-signing-keys.md](security/jwt-signing-keys.md). Internode forwarding does not use JWT when mTLS is
-  enforced.
+JWT applies to external cache connections and protected remote management calls. A node with remote peers also
+needs separate [internode mTLS](security/internode-mtls.md). Use a node certificate whose CN matches its identity
+and provide the cluster root. Peer connections do not use the application's JWT.
 
 ## Sample `appsettings.json`
+
+Use this example as a starting point. Give each node its own identity. Keep peer and replication settings in agreement, then validate the resulting file on each node.
 
 ```json
 {
