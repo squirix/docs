@@ -115,12 +115,12 @@ and [Consistency](consistency.md) for configuration and guarantees.
 ## Microsoft distributed caching
 
 The caching adapter provides `IDistributedCache` and integrates with Microsoft HybridCache as its secondary cache.
-See the [provider guide](distributed-cache.md) and the [HybridCache sample](../samples/hybrid-cache/README.md).
+See the [provider guide](distributed-cache.md) and the [HybridCache sample](examples/hybrid-cache/README.md).
 
 ## Examples
 
 - [Share a cache between two console processes](https://squirix.io/#example).
-- [Share a typed cache across processes](../samples/shared-cache/README.md).
+- [Share a typed cache across processes](examples/shared-cache/README.md).
 
 ## Documentation
 
@@ -132,7 +132,7 @@ See the [provider guide](distributed-cache.md) and the [HybridCache sample](../s
 
 ## Contributing
 
-[Issues](https://github.com/squirix/squirix/issues) · [contributing.md](../contributing.md) · [admin@squirix.io](mailto:admin@squirix.io)
+[Issues](https://github.com/squirix/squirix/issues) · [contributing.md](contributing.md) · [admin@squirix.io](mailto:admin@squirix.io)
 
 ## SAST Tools
 
@@ -141,4 +141,4 @@ static code analyzer for Enterprise (C, C++, C#, Go, and Java) and Web (JS and T
 
 ## License
 
-Apache-2.0 — see [LICENSE](../LICENSE).
+Apache-2.0 — see [LICENSE](../../../LICENSE).

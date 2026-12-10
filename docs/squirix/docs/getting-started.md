@@ -55,7 +55,7 @@ To encrypt the SDK and RESP connections, restart with `squirix-server run --tls`
 
 ### Docker
 
-For a first client connection in Docker, follow the [complete Compose example](../samples/docker-client/README.md).
+For a first client connection in Docker, follow the [complete Compose example](examples/docker-client/README.md).
 It starts three persistent RF=3 nodes and handles the development JWT and HTTPS certificate for the client container.
 The sample credentials and certificates are for local development only.
 
@@ -125,13 +125,13 @@ Expected output: `hello`.
 This example uses a string. For application-specific value types, register a source-generated JSON context as shown in
 [Serialization](serialization.md#application-value-types).
 
-**Docker Compose:** use the [complete client example](../samples/docker-client/README.md).
+**Docker Compose:** use the [complete client example](examples/docker-client/README.md).
 It generates a short-lived development JWT and trusts the cluster's HTTPS certificate only inside its own container.
 Follow that example's startup, readiness checks, and client command in order. A container being listed as running
 does not mean its replica groups are ready.
 
 Expected output: `Found=True; Value=hello from Docker`.
-For a reproducible leader-crash scenario, see the [failover demo](../samples/docker-client/FAILOVER.md).
+For a reproducible leader-crash scenario, see the [failover demo](examples/docker-client/FAILOVER.md).
 The client connects to Compose DNS names on port 5000. Host applications instead use the published ports 5001–5003,
 `options.BearerTokenProvider`, and a properly trusted server certificate. The public client has no certificate-validation
 override option; do not disable TLS verification. See [HTTPS in containers](containerization.md#https-in-containers).

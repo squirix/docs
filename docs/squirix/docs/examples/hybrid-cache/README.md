@@ -1,6 +1,6 @@
 # HybridCache with Squirix as L2
 
-Start a Squirix server using the [server guide](../../docs/server-mode.md).
+Start a Squirix server using the [server guide](../../server-mode.md).
 The sample connects to `tcp://localhost:5001` by default. Set `Squirix__Endpoint` to use another node or an HTTPS endpoint for TLS.
 If the server requires JWT authentication, set `SQUIRIX_SAMPLE_BEARER_TOKEN` for the sample processes.
 
@@ -14,4 +14,4 @@ dotnet run --project samples/hybrid-cache -- get demo
 The first process creates a value containing its process ID. The second prints the same ID because it retrieves the value
 from Squirix rather than calling the factory.
 
-See the [provider guide](../../docs/distributed-cache.md) for installation, expiration and L1 behavior.
+See the [provider guide](../../distributed-cache.md) for installation, expiration and L1 behavior.

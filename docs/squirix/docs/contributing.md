@@ -96,4 +96,4 @@ Requires Node.js (`npx`).
 
 ## License
 
-By contributing, you agree your code is under the [Apache 2.0 License](LICENSE).
+By contributing, you agree your code is under the [Apache 2.0 License](../../../LICENSE).

@@ -1,13 +1,11 @@
 # Squirix Documentation
 
-Public documentation for the Squirix SDK and Squirix Server. Read the
-[published documentation](https://squirix.io/docs/) or start with
-[Getting Started](docs/getting-started.md).
+Documentation for the Squirix SDK and Squirix Server.
 
-The initial documentation matches Squirix 0.2.0. The source code and runnable
-samples are maintained in [squirix/squirix](https://github.com/squirix/squirix).
-Use relative links between pages in this repository.
+- [Read the docs](https://squirix.io/docs/)
+- [Getting started](docs/squirix/docs/getting-started.md)
+- [Examples](docs/squirix/docs/examples/)
+- [Source code](https://github.com/squirix/squirix)
 
-The content was imported from
-[the v0.2.0 tag](https://github.com/squirix/squirix/tree/v0.2.0/docs)
-under the [Apache 2.0 license](LICENSE).
+To suggest a documentation change, open a pull request. Use relative links
+between pages so they work on GitHub and on the site.

@@ -181,7 +181,7 @@ An unauthenticated remote request receives `401`; disabling JWT does not make re
 
 Cache clients must supply JWT via `options.BearerTokenProvider` for connection authentication and trust the server's
 HTTPS certificate. The public client does not expose a certificate-validation override.
-For a complete local example, use the [Docker client](../samples/docker-client/README.md): it generates a short-lived JWT
+For a complete local example, use the [Docker client](examples/docker-client/README.md): it generates a short-lived JWT
 and trusts the exact server certificate inside an isolated client container, without changing the host trust store.
 `curl -k` above is only for local diagnostic probes, not the client trust setup.
 

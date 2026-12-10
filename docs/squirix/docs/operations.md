@@ -82,7 +82,7 @@ Upgrade, backup, restore, and recovery workflows: [operational-runbook.md](opera
 Early feedback is especially valuable:
 
 - [Open an issue](https://github.com/squirix/squirix/issues) for bugs, API ideas, or durability questions
-- [contributing.md](../contributing.md) for pull request guidelines
+- [contributing.md](contributing.md) for pull request guidelines
 - Email: [admin@squirix.io](mailto:admin@squirix.io)
 - Slack: [Squirix workspace](https://squirix.slack.com)
 
