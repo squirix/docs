@@ -20,7 +20,7 @@ jobs:
           SITE_DEPLOY_HOOK: ${{ secrets.SITE_DEPLOY_HOOK }}
         run: |
           if [ -z "$SITE_DEPLOY_HOOK" ]; then
-            echo "::error::Set the SITE_DEPLOY_HOOK repository secret to the Cloudflare deploy hook for squirix/site master."
+            echo "::error::Set the SITE_DEPLOY_HOOK repository secret to the Cloudflare deploy hook for squirix/site main."
             exit 1
           fi
           status="$(curl --silent --output /dev/null --write-out '%{http_code}' --max-time 30 --request POST -- "$SITE_DEPLOY_HOOK")"
