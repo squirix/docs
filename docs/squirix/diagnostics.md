@@ -1,14 +1,22 @@
 # Diagnostics and Health
 
-For a route summary, see [observability.md](observability.md). This document describes the machine-readable health and
-diagnostics surfaces currently exposed by the node host.
+If a process is running but a request fails, check readiness before investigating request latency or application
+code. Use this reference to interpret health responses, metrics, and traces. See
+[Observability](observability.md) for an overview of the signals.
 
 ## Health routes
 
-- `GET /health`
-- `GET /health/live`
-- `GET /health/ready`
-- `GET /health/ready/details`
+Read these endpoints from the HTTP or HTTPS management listener. Use the URL reported by the server.
+
+| Route | Question it answers |
+| --- | --- |
+| `/health` | Does the management listener answer its compatibility probe? |
+| `/health/live` | Is the process alive? |
+| `/health/ready` | Can this node serve traffic now? |
+| `/health/ready/details` | Which recovery, replica, or resource measurements explain its state? |
+
+The detail endpoint has its own access check. See [Security](#security) and use the [runbook](operational-runbook.md#diagnostics)
+when a probe fails.
 
 ## Readiness details
 
@@ -74,7 +82,8 @@ Readiness behavior (`GET /health/ready`):
   readiness answers HTTP `200` with the body `Degraded` (**Healthy** answers `200` with `Healthy`, **Unhealthy** `503`
   with `Unhealthy`): a probe that checks only the status code does not see it.
 - `ring_agreement` is **Unhealthy** once the node detected a cluster ring mismatch with a peer and refuses cache operations until it is restarted. The check
-  description, which names the peer and the side that detected the mismatch, appears in the health-check log entry (repeated at `Error` on each probe), not in the HTTP body. See [clustering.md](clustering.md#ring-agreement).
+  description, which names the peer and the side that detected the mismatch, appears in the health-check log entry
+  (repeated at `Error` on each probe), not in the HTTP body. See [clustering.md](clustering.md#ring-agreement).
 - **Normal** and **high** memory pressure do **not** fail
   readiness by themselves.
 - **Critical** memory pressure does **not** flip readiness to unhealthy in the current host: operators rely on
@@ -104,33 +113,12 @@ authentication is not configured. `/health`, `/health/live`, and `/health/ready`
 
 ## Logical operation tracing
 
-Logical cache operation spans are owned by `TracingCacheDecorator<T>` in the hosted cache pipeline. The decorator wraps
-validation so rejected invalid requests are still observable, but it does not change cancellation, exception, or
-operation behavior.
+Use the `Squirix` activity source to correlate logical cache calls. An activity name such as `squirix.cache.get` or
+`squirix.cache.try_add` identifies the operation. The tracing decorator wraps validation, so a rejected invalid request
+can still produce a span. Trace data does not change cancellation or write behavior.
 
-Spans are emitted through the shared `Squirix` `ActivitySource` with bounded names such as `squirix.cache.get`,
-`squirix.cache.get_entry`, `squirix.cache.get_or_add`, `squirix.cache.set`, `squirix.cache.try_add`, `squirix.cache.update`,
-`squirix.cache.remove`, `squirix.cache.remove_expiration`, and `squirix.cache.touch`. Tags are intentionally limited
-to:
-
-- `cache.operation`
-- `cache.result`
-- `squirix.node_id`
-
-Logical operation tracing reuses `CacheOperationNames`, `CacheOperationResults`, and `CacheOperationClassifier`; it does
-not fork operation labels or exception classification. It must not include raw keys, raw values, serialized payloads,
-exception messages, unbounded cache names, or other user-controlled high-cardinality values.
-
-The built-in hosted GetOrAdd path records one `get_or_add` operation and span, including when it returns an existing value.
-An added or found value is classified as `ok`; a concurrent miss is classified as `not_found`.
-
-Ownership boundaries:
-
-- `TracingCacheDecorator<T>` owns logical cache operation spans.
-- RPC interceptors own transport-level spans and correlation.
-- journal and snapshot components own storage-specific spans. Journal spans tag the cache namespace and
-  payload sizes, never the raw key.
-- Memory-pressure components own memory-pressure diagnostics.
+The operation and result tags are intended for bounded grouping. Do not infer that a trace contains the application value
+or the exact key. Follow the transport and owner spans to see where a routed request spent its time.
 
 ## Metrics ownership
 
@@ -248,72 +236,38 @@ recovery/trusted replay, and internal data-structure correctness, but it is not 
 
 ## Metrics route
 
-When enabled, the host exposes a Prometheus-compatible text scrape endpoint on the **primary HTTPS listener**:
+Serve Prometheus metrics from the management listener by enabling collection and the exporter separately. Use
+`squirix-server run --metrics` plus [Prometheus settings](configuration.md#prometheus-metrics-squirixsettingsjson).
+The default route is `/metrics`. Use the same authentication rules as readiness details.
 
-- `GET /metrics` (default path; configurable)
-
-The endpoint exports measurements from the `Squirix` .NET meter. Start the server with `squirix-server run --metrics`
-and [enable Prometheus export in the settings file](configuration.md#prometheus-metrics-squirixsettingsjson)
-to expose it.
-
-Access control is enforced on every request:
-
-- **Loopback clients** (`127.0.0.1`, `::1`) may scrape without credentials. This is a deliberate tradeoff for same-host
-  Prometheus and local development: **loopback is treated as trusted**. Any process on the host can reach loopback.
-- **All other clients** must authenticate with a JWT bearer token. There is no settings flag to change loopback access.
+If a scrape is empty or missing, check that collection and the exporter are both enabled, that the path and origin
+match the management listener, and that remote requests present a valid bearer token.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="metrics-loopback-trust"></a>
 
 ### Loopback trust and multi-tenant hosts
 
-**Risk (low / design tradeoff):** on shared or multi-tenant machines, co-located processes can scrape `/metrics`
-anonymously over loopback and learn operational state (throughput, memory pressure, journal backlog, and similar).
+A process on the same host can scrape a loopback management address without credentials. This can expose operational
+state to another local tenant. Use that profile only when local processes are trusted.
 
-**Assumption:** production nodes that expose `/metrics` on loopback expect a **single-tenant** host or a controlled
-environment where local processes are trusted.
-
-**Mitigations when that assumption does not hold:**
-
-- Leave `PrometheusMetrics.enabled` set to `false` to disable HTTP scraping. With collection enabled, use
-  OpenTelemetry or `MeterListener` exporters with your platform's auth model.
-- Keep the primary listener on loopback only when the node must not accept remote clients (see
-  [Loopback trust model](configuration.md#loopback-trust-model)).
-- Run one squirix node per dedicated VM or container with network policies that limit who can reach the listener.
-
-Implementation: `ConnectionSecurity` in `src/squirix.server/Node/Observability/Metrics/`.
-
-Remote scrapers should use the same JWT as cache routes. Example header: `Authorization: Bearer <token>`. See
-[configuration — Prometheus metrics](configuration.md#prometheus-metrics-squirixsettingsjson)
-for a `prometheus.yml` fragment.
+If you need per-scraper access control, disable HTTP metric export and use an authenticated telemetry path. If the
+exporter is enabled, control reachability and use the configured bearer credentials for remote requests. A separate
+bind address changes reachability but does not give different loopback processes separate identities.
 
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="scrape-privacy-model"></a>
 
 ### Scrape privacy model
 
-HTTP `/metrics` always exports the **public scrape profile**:
-
-- **Stripped labels:** `cache`, `exception_type` (aggregated away before export).
-- **Retained labels:** bounded operational dimensions such as `operation`, `result`, `node`, `state`, `op`, `impl`.
-- **Not configurable:** there is no settings flag to export identifying labels over HTTP.
-
-Full-fidelity series (including `cache` and `exception_type`) remain on the `Squirix` .NET meter for OpenTelemetry and
-other `MeterListener` exporters.
+The HTTP scrape aggregates away `cache` and `exception_type`. It retains bounded dimensions such as operation and
+result. The HTTP profile is fixed. Use the local meter through an appropriate exporter for the richer instrument
+view.
 
 ## Security
 
-- `/health`, `/health/live`, and `/health/ready` stay anonymous for probes.
-- `/health/ready/details` and `/metrics` are served on the separate HTTPS management listener only.
-- Loopback `/metrics` and `/health/ready/details` scrapes stay anonymous by design (loopback is trusted); remote
-  clients must authenticate with a valid JWT bearer token; unauthenticated remote requests receive `401`. See
-  [Metrics route — Loopback trust](#metrics-loopback-trust) for multi-tenant risk and mitigations.
-- Traces and additional metrics are also available through .NET observability primitives (`ActivitySource`, `Meter`)
-  independent of the HTTP scrape route.
+The compatibility, live, and ready probes are anonymous on the management listener. Readiness details and metrics
+also allow same-host loopback access. Remote requests to those protected routes receive 401 without a valid JWT.
+Application cache connections use their own [authentication exchange](security/connection-authentication.md).
 
-See also:
-
-- [configuration.md](configuration.md)
-- [configuration.md#memory-pressure-squirixsettingsjson](configuration.md#memory-pressure-squirixsettingsjson)
-- [operational-runbook.md](operational-runbook.md)
-- [storage-maintenance.md](storage-maintenance.md)
+Review [loopback trust](#metrics-loopback-trust) before enabling export on a shared host.

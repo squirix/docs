@@ -1,44 +1,48 @@
 # Consistency
 
-squirix is a single-owner distributed cache with static routing. Each key maps to one owner node for the lifetime of a
-routing configuration.
+A single-key write executes on the node that owns the key, or on the leader of its replica group. The deployment mode
+determines when that node can acknowledge the write and whether another node can continue serving the key after a failure.
 
 ## Guarantees
 
-- Single-key reads and writes execute on the owning node; with automatic failover on, on the current leader of the key's replica group.
-- With RF=1, durability is per node, with no replication or automatic failover. RF>1 replicates each write to its
-  replica group; RF>=3 can opt into [automatic failover and quorum reads](configuration.md#automatic-failover-and-quorum-reads).
-- With persistence on and RF=1, a mutation waits for the node journal flush before applying to memory, so reads do not
-  expose a value whose journal frame is not yet durable. Replicated writes use the replica group log as their durable
-  source; their memory apply does not wait for the node cache journal flush. See
-  [journal group commit](journal-group-commit.md#durability-guarantee).
-- Multi-key operations are not transactions across owners.
-- Memory pressure may reject growing writes before they are persisted.
-- Journal disk quota may reject durable appends with `JOURNAL_DISK_QUOTA` before they are persisted.
-- The client does not coalesce concurrent reads of one key: each `GetValueAsync`, `GetEntryAsync` and `GetExpirationAsync`
-  call sends its own request. A shared in-flight read could hand a later caller a reply that predates a write committed
-  before that caller started, including the caller's own write.
+| Deployment | When a write becomes visible | What happens if the owner stops |
+| --- | --- | --- |
+| RF=1, in memory | The owner applies it to memory. | Its keys are unavailable while it is down. A restart does not recover the in-memory entries. |
+| RF=1, persistent | The owner appends to its local journal, waits for the flush, then applies the mutation to memory. | Restart the owner with its data directory to recover the stored entries. |
+| RF=2 | The replica group requires both members for synchronous writes. | Losing either member stops writes. The group does not elect a replacement leader. |
+| RF≥3 | Replicated writes use the group log for durability and require a majority. Memory apply does not wait for a separate cache-journal flush. | With automatic failover enabled and a majority available, the group can elect a replacement. Without it, the owner's keys remain unavailable until the owner returns. |
+
+See [Clustering and routing](clustering.md) for deployment prerequisites and [Journal group commit](journal-group-commit.md#durability-guarantee)
+for the local flush guarantee.
+
+The SDK sends a separate request for each value, entry, or expiration read. This lets a read started after a completed
+write ask the owner for current state. Memory pressure may reject a growing mutation before persistence. A journal at its
+disk quota can reject a durable append with `JOURNAL_DISK_QUOTA`.
+
+## When a write response is lost
+
+Consider a write that the server applies just before the connection drops. The client did not receive a success response,
+but the value may already have changed. `CommitOutcomeUnknownException` reports that uncertainty. A later read shows the
+current value. It cannot identify which writer produced it.
+
+The SDK can retain the operation identifier across supported retry attempts in a replica group. A separate application
+call starts a new operation. Reconcile the result using application state before repeating a non-idempotent change.
+See [client failover](bootstrap-client-failover.md) for retry conditions and deadlines.
 
 ## CAP and PACELC
 
-squirix chooses consistency over availability and over latency: in PACELC terms it is PC/EC, in CAP terms CP.
+A group without enough replicas to confirm a write refuses it. With quorum reads enabled, the leader checks that a
+majority still recognizes its leadership before it serves a read. If it cannot confirm the read, it returns `Unavailable`.
+This check adds a group round trip in a healthy cluster and prevents an isolated former leader from serving an
+unconfirmed result. See [automatic failover and quorum reads](configuration.md#automatic-failover-and-quorum-reads).
 
-- Partition (PC): a replica group that cannot reach a majority refuses writes instead of accepting them on a minority,
-  and with quorum reads on a read that cannot be confirmed fails with `Unavailable` instead of returning a possibly
-  stale value. RF=2 stops writes when either member is lost; RF=1 keys are unavailable while their owner is down.
-- Else (EC): with quorum reads on, the leader confirms with a majority that it still leads before it answers a read,
-  so every read pays a round trip to the group in exchange for seeing every write committed before it.
-- Automatic failover (RF>=3) restores availability after the leader is lost by electing a new one; it does not trade
-  away consistency. See [clustering.md](clustering.md#automatic-failover).
+These are the consistency tradeoffs behind the CAP and PACELC labels. The behavior of an individual request still
+depends on replica factor, persistence, and the read and failover settings.
 
 ## Non-goals
 
-- Cluster-wide linearizability proofs.
-- Automatic rebalancing or cluster-wide membership-driven routing in squirix v0.1.
-- Cross-owner atomic updates.
+The public cache API provides single-key operations. It does not offer transactions across owners or automatic
+rebalancing for the configured static topology. The [process chaos tests](testing/process-chaos.md) check register
+histories for their exercised scenarios. They do not establish a cluster-wide proof.
 
-For routing and bootstrap endpoints, see [clustering.md](clustering.md). For operational guidance, see
-[operational-runbook.md](operational-runbook.md).
-
-For the complete register-history checker, real-process fault suite and its current evidence limits, see
-[process chaos testing](testing/process-chaos.md). Passing fault histories are evidence for those executions, not a cluster-wide proof.
+For a failed deployment, see the [operational runbook](operational-runbook.md).

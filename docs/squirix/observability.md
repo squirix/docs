@@ -1,8 +1,12 @@
 # Observability
 
-Squirix nodes expose HTTP health endpoints and support opt-in metrics and server-side OpenTelemetry tracing.
+Check HTTP health before routing requests to a node. Use metrics to see whether a problem affects one node or
+the deployment. Use traces to separate client wait time from the work the server did to handle a request.
 
 ## Health routes
+
+Probe the management listener, whose origin may differ from the binary endpoint. Use liveness to determine whether
+the process answers. Use readiness to decide whether to send it cache traffic.
 
 | Route | Purpose |
 | --- | --- |
@@ -11,49 +15,25 @@ Squirix nodes expose HTTP health endpoints and support opt-in metrics and server
 | `GET /health/ready` | Readiness probe |
 | `GET /health/ready/details` | JSON diagnostics payload. Loopback is anonymous. Remote requests require a valid JWT. |
 
-When persistence is enabled, readiness stays unhealthy until journal recovery completes. Fatal journal maintenance
-failures also affect readiness. Ephemeral nodes skip journal recovery and report readiness without `journal_recovery`.
-Critical memory pressure and journal disk at the configured hard quota do **not** flip readiness by themselves — use
-`/health/ready/details` (`memoryPressure`, `journalDisk`) and metrics for capacity incidents. Durable oversize journal
-appends fail with `JOURNAL_DISK_QUOTA` (`ResourceExhausted`).
-
-When persistence is enabled, `/health/ready/details` includes journal backlog, snapshot age,
-retention-cleanup status, and journal on-disk pressure. All nodes report client pool peers and stubbed coordination
-leases/watches (`configured = false`). Nodes started with `--memory-accounting` also report aggregate cache memory pressure.
-
-Full field reference: [diagnostics.md](diagnostics.md).
+Start with `/health/ready/details` when readiness fails. Consult [Diagnostics and Health](diagnostics.md#readiness-details) for fields, interpretation, and when a check is exposed.
 
 ## Metrics
 
-Start the server with `squirix-server run --metrics` to enable metrics collection. To expose the Prometheus scrape
-endpoint at `/metrics`, also [enable Prometheus export in the settings file](configuration.md#prometheus-metrics-squirixsettingsjson).
+Enable collection with `squirix-server run --metrics`. Prometheus export is a separate
+[setting](configuration.md#prometheus-metrics-prometheusmetrics). If the endpoint is enabled, scrape `/metrics` on
+the management listener. Match the configured transport and credentials for remote scrapes.
 
-Loopback scrapes are anonymous; remote clients (including host → Docker published ports) must authenticate with a valid
-JWT bearer token. An unauthenticated remote request receives `401`, even if JWT authentication is not configured.
-The same rule applies to `/health/ready/details`. Details:
-[diagnostics — Metrics route](diagnostics.md#metrics-route) and
-[diagnostics — Readiness details](diagnostics.md#readiness-details).
-
-Client-side bootstrap warm-up skips emit `squirix_client_pool_bootstrap_warmup_skipped_total`.
-Client-side pool disposal failures emit `squirix_client_pool_dispose_failures_total` (tags `node_id`, `stage` = `policy` or
-`channel`, `exception_type`); disposal continues with the remaining peers.
+Check [metric ownership](diagnostics.md#metrics-ownership) before interpreting the numbers. Server and client instruments describe different stages of a request.
 
 ## Tracing
 
-- Server journal operations emit OpenTelemetry spans
-- Server logical cache operations emit spans through `TracingCacheDecorator<T>` (`squirix.cache.*` activity names;
-  see [diagnostics.md](diagnostics.md#logical-operation-tracing))
-- Client bootstrap warm-up skips emit `client.bootstrap.warmup.peer_skipped` activities
-
-Use logical spans (`cache.operation`, `cache.result`) for operation triage and transport spans for transport
-failures.
+Use the server's `squirix.cache.*` activities to inspect logical cache calls. Journal operations emit separate
+spans. A routed call can have server work on both the receiving node and the owner. Keep trace context when
+correlating those spans with client timing and logs. See [Logical operation
+tracing](diagnostics.md#logical-operation-tracing) for the span boundaries.
 
 ## Operational response
 
-When a node behaves unexpectedly:
-
-1. Check `/health/ready/details` and metrics
-2. Capture logs and configuration before restart
-3. Stop the node and back up its complete data directory before attempting recovery or an upgrade
-
-Runbook: [operational-runbook.md](operational-runbook.md).
+1. Read `/health/ready/details` and identify the failing check.
+2. Compare the affected node's metrics and logs with its peers over the same time window. A queue rejection calls for a different response than a journal failure.
+3. Record settings and logs before restart. Follow the [runbook](operational-runbook.md) for a backup, restore, or upgrade.

@@ -1,55 +1,48 @@
 # Storage maintenance
 
-Squirix performs snapshots and journal retention online. Operators can validate configuration and inspect startup
-diagnostics with the public CLI; the CLI does not provide manual journal compaction or storage repair.
+If a persistent node fails to start, capture its startup error and run configuration diagnostics with the same
+settings. The node handles snapshots and journal retention online. Choose a recovery procedure before changing
+files in the data directory.
 
 ## Automatic journal retention
 
-After a snapshot is published, retention deletes the journal segments and older snapshots it covers. The journal quota
-then counts the retained tail, not all writes since the node first started. See [Persistence](persistence.md).
+First establish whether disk usage comes from the journal tail, snapshots, or replica logs. The local journal quota
+applies to retained journal segments. After publication, retention can remove the segments covered by the new replay
+floor; it does not count snapshots against that journal quota.
 
-Retention failures appear in `/health/ready/details` under `retentionCleanup`. Start with the reported error and the
-node logs rather than deleting files to free space. See [Journal disk quota](operational-runbook.md#journal-disk-quota).
+If `/health/ready/details` reports `retentionCleanup`, check the error and filesystem access before attempting
+recovery. See [Journal disk quota](operational-runbook.md#journal-disk-quota) for the admission symptoms and
+[Persistence](persistence.md#journal-retention) for the cleanup order.
 
 ## Inspect a startup failure
 
-1. Capture the startup error, logs, package version, and effective node settings.
-2. Stop the node and copy its complete data directory to a separate location. Keep the original unchanged.
-3. Use the matching node configuration when inspecting that copy. Do not start a copied RF>1 directory as a duplicate
-   node or restore it into a live cluster.
-
-For example, if the stopped node's copied data is in `data-copy` and its settings are in `appsettings.json` in the
-current directory, run:
+1. Save the startup error, logs, package version, and effective settings.
+2. Stop the process and copy the complete directory. Preserve the original. Keep an RF>1 copy isolated from the live group.
+3. Check that `data-copy` exists and points to the intended copy. Then use the same settings for both checks.
 
 ```bash
 squirix-server validate-config --settings appsettings.json --strict
 squirix-server doctor --settings appsettings.json --persist --data-dir data-copy
 ```
 
-Check that `data-copy` is the intended existing copy before running the second command. `doctor` can create a missing
-directory and writes, then deletes, a small access-probe file; it is not a read-only inspection command. Inspect the
-reported data path and access results, not just the exit code. An access-probe failure can be printed without making
-the command fail.
+Read the data path, port checks, access-probe result, and replica-state diagnostics. `doctor` may create a missing
+directory and writes then deletes a small probe file. An access failure can appear in the output even if the process
+returns success.
 
-`doctor` reports configuration, port availability, data-directory access, and replica-state diagnostics. It does not
-validate every journal frame or snapshot payload, repair corruption, or prove that a restore is safe. A successful
-configuration check likewise does not prove the data directory can recover.
+Neither command reads every journal frame or snapshot record. A passing result confirms the checks it ran, not an end-to-end recovery.
 
 ## Recovery boundaries
 
-There are no public `inspect`, `compact`, or `repair` CLI commands. Do not reconstruct `man-current`, edit persisted
-terms or votes, or delete journal segments and snapshots manually. Preserve the failed directory and follow the
-[recovery runbook](operational-runbook.md#recovery) and the [RF=1 restore procedure](operational-runbook.md#restore).
+Use the [RF=1 restore procedure](operational-runbook.md#restore) for an isolated single-node backup. For a
+replicated node, preserve its failed state and follow the [replica
+procedure](clustering.md#starting-a-replica-group). An older directory can contain votes or a log that are no longer
+valid for the live group.
 
-For RF>1, an older backup must not be used to roll a node back into a live cluster. See
-[replicated-node recovery constraints](clustering.md#starting-a-replica-group).
+The public CLI has no `inspect`, `compact`, or `repair` commands for rewriting storage. Keep the manifest, log,
+snapshots, and persisted election state intact until you know which recovery procedure applies.
 
 ## Data directory contents
 
-See [On-disk layout](persistence.md#on-disk-layout) for the file inventory and
-[Data directory lock](persistence.md#data-directory-lock) for `node.lock`.
-Follow the [backup procedure](operational-runbook.md#backup) to stop the node and copy its complete data directory
-with its matching configuration and package version.
-
-Format references: [journal](journal-binary-format.md), [snapshot](snapshot-format.md), and
-[manifest](manifest-format.md).
+Inventory the [persistence files](persistence.md#on-disk-layout) and include them all in the
+[backup](operational-runbook.md#backup). To identify an artifact without changing it, use the
+[journal](journal-binary-format.md), [manifest](manifest-format.md), and [snapshot](snapshot-format.md) references.

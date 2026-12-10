@@ -1,37 +1,29 @@
 # Server mode
 
-Run a Squirix node with the `squirix-server` tool or embed it using the `squirix.server` library.
-In both modes, applications can use the Squirix client SDK over the binary TCP listener. The
-[RESP cache endpoint](resp.md) for Redis clients listens on `127.0.0.1:6379` by default.
+Use the server tool for a separate cache process. Use the server library if another .NET process must own the
+node lifecycle. Clients connect over binary TCP in both modes. The RESP listener defaults to loopback port 6379.
 
 For the .NET 10 build on Linux and macOS, use .NET 10.0.15 or a later .NET 10 patch.
 Earlier .NET 10 builds can silently lose disk flush errors and are rejected at startup.
 
 ## Standalone host
 
-The host listens on `tcp://localhost:5001` for binary clients by default.
-Start it with `squirix-server run --tls` to enable TLS for binary and RESP clients.
-An explicit `https://` client URI also selects TLS. The HTTP/1.1 management listener
-defaults to `http://127.0.0.1:5003` in TCP mode. With TLS and a certificate for `localhost`, the default origin is `https://localhost:5003`.
-Otherwise the default host is `127.0.0.1`. The default port is two above the client port, or two below it near the
-end of the TCP port range. An adjacent port is selected if that default would overlap the configured peer port.
-Set `SQUIRIX_MANAGEMENT_URI` to select a specific HTTPS origin covered by the server certificate. A DNS name binds
-only to its resolved addresses on the node. The server logs a warning if its certificate does not cover the
-default management origin.
+Install `squirix.server.tool` and run `squirix-server run` for a separate node. By default the SDK endpoint is
+`tcp://localhost:5001`. Use `--tls` to protect the binary and RESP listeners and `--persist --data-dir data` to
+enable local recovery.
 
-See [getting started](getting-started.md#nuget-global-tool) for installation and startup and
-[containerization](containerization.md) for Docker. The standalone host loads `appsettings.json` and
-`appsettings.{Environment}.json` at startup. Set `DOTNET_ENVIRONMENT` to select the environment. The default is
-`Production`. Restart the host to apply changes to those files.
+Check the separate management address printed at startup before configuring health probes. See
+[Observability](observability.md) for the routes. Configure the certificate through `SQUIRIX_TLS_CERTIFICATE_PATH`
+and, if needed, `SQUIRIX_TLS_CERTIFICATE_PASSWORD`. For a local loopback exercise, the host can use a .NET
+development certificate.
 
-For TLS, the public and management listeners use the server certificate configured by `SQUIRIX_TLS_CERTIFICATE_PATH`
-and optionally `SQUIRIX_TLS_CERTIFICATE_PASSWORD`. A local .NET development certificate can be used on loopback.
-Multi-node clusters also use a dedicated mutual TLS listener for peer traffic. See
-[configuration](configuration.md#environment-variables) and [internode mTLS](security/internode-mtls.md).
+Client authentication and peer trust are separate. For a multi-node deployment configure [internode
+mTLS](security/internode-mtls.md) along with the [listener and environment
+settings](configuration.md#environment-variables).
 
 ## Embedded server
 
-Create a console app and install the server and client packages:
+Use the hosting library when the application controls node startup and shutdown. Install the server and client packages at the same version:
 
 ```bash
 dotnet new console --framework net10.0 -o SquirixHost
@@ -39,8 +31,7 @@ dotnet add SquirixHost/SquirixHost.csproj package squirix.server --prerelease
 dotnet add SquirixHost/SquirixHost.csproj package squirix --prerelease
 ```
 
-Replace `SquirixHost/Program.cs` with this example. It starts one node, exercises the binary client and disposes
-the client before stopping the server:
+Replace `SquirixHost/Program.cs` with the following example. The client is disposed before the server because their lifetimes are nested:
 
 ```csharp
 using System;
@@ -62,11 +53,11 @@ var result = await cache.GetValueAsync("greeting", timeout.Token);
 Console.WriteLine(result.Found ? result.Value : "<missing>");
 ```
 
-Run `dotnet run --project SquirixHost`. Stop other processes using
-the same ports first. Call `options.UsePersistence("data")` before startup to keep data across restarts.
-Read `server.ManagementUri` after startup to get the bound origin for health and metrics requests.
+Run `dotnet run --project SquirixHost`. Stop any process already using the configured ports. A successful run prints
+`hello`. Read `server.ManagementUri` to obtain the management endpoint. Call `options.UsePersistence("data")` before
+startup to recover data after a restart.
 
-To supply settings from a specific file, use `Configurator.LoadAsync(path, cancellationToken)` to create the options
-and pass them to `SquirixServer.StartAsync(options, cancellationToken)`. The parameterless startup overload discovers
-`appsettings.json` and chooses a free client port if the file or its `Squirix:Cluster` section is absent. A discovered file that fails validation
-causes startup to fail. Configure a known origin when a client needs to connect to an embedded node.
+To select a settings file, load it with `Configurator.LoadAsync(path, cancellationToken)` and pass the resulting
+options to startup. The parameterless overload discovers `appsettings.json`. If the file or its cluster section is
+absent, it chooses a free client port; invalid settings fail startup. Set an explicit URI when another process needs
+a stable address.

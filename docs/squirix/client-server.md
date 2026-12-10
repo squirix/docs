@@ -1,6 +1,8 @@
 # Client and server model
 
-squirix separates application clients from server runtime. Applications never embed durability or routing logic.
+Two application processes can share cached values by connecting to the same deployment and opening the same
+named cache. The client turns .NET values into payloads. The server owns the entries and decides where each
+operation runs.
 
 ```text
 application -> Squirix client SDK -> squirix server node(s)
@@ -8,26 +10,20 @@ application -> Squirix client SDK -> squirix server node(s)
 
 ## Who is it for?
 
-- **.NET backend engineers** exploring a typed, client/server cache SDK for .NET 10
-- **Distributed systems engineers** evaluating ownership routing, journal-backed durability, and operational surfaces
-- **OSS contributors** interested in cache engines, binary protocols, and durability tooling
-- Teams comparing cache systems by deployment model, consistency, and durability
+Use this model if several .NET processes need to read and write the same named cache. Application processes run the
+SDK. A node runs the server and owns cache state. It can run independently or be hosted through the server library.
 
 ## Why squirix?
 
-- **Typed application surface** instead of untyped string payloads at the SDK boundary
-- **Explicit client/server packages** so applications do not accidentally embed server durability code
-- **Operational visibility** through health, readiness, metrics, and tracing hooks on the server
-- **Durability-first server design** with journal, snapshots, and recovery as first-class server concerns
-- **Focused cache API** — typed single-key operations and expiration
+Use the SDK when application code wants typed values and expiration, while another process owns placement and storage.
+Start with one node for a shared in-memory cache. Add persistence if the same node must recover entries after restart.
+If another node must serve those keys after a failure, read the [replica-factor and failover rules](clustering.md).
 
-See the [consistency guarantees](consistency.md) and [supported operations](api.md) when choosing a deployment.
+The server offers single-key operations through the [SDK](api.md) and a limited [RESP command set](resp.md).
 
 ## Packages
 
-NuGet ids use lowercase **`squirix.*`**. C# namespaces and exported types remain **`Squirix` / `Squirix.Server`**.
-
-All published packages: [nuget.org/profiles/squirix](https://www.nuget.org/profiles/squirix).
+Install according to the role the process owns. NuGet package IDs are lowercase; C# namespaces retain their declared casing.
 
 | NuGet package | Role |
 | --- | --- |
@@ -36,29 +32,25 @@ All published packages: [nuget.org/profiles/squirix](https://www.nuget.org/profi
 | [`squirix.server.tool`](https://www.nuget.org/packages/squirix.server.tool/) | Standalone `squirix-server` executable as a .NET global tool |
 | `squirix.extensions.caching` | Microsoft `IDistributedCache` provider and HybridCache L2 |
 
-Choose packages by process role. For Microsoft caching APIs, follow the [adapter guide](distributed-cache.md).
-For the native typed cache API, install the client SDK:
-
 ```bash
 dotnet add package squirix --prerelease
 ```
-
-Run the server separately with the global tool:
 
 ```bash
 dotnet tool install --global squirix.server.tool --prerelease
 ```
 
-Applications that embed a node use the server library:
-
 ```bash
 dotnet add package squirix.server --prerelease
 ```
 
-Run package commands in the corresponding existing project directory. Use matching client and server versions.
-See [Getting started](getting-started.md) for both setup paths.
+Use matching versions when the server tool, SDK, or adapter are installed separately.
 
 ## Responsibilities
+
+The application chooses cache names, value types, serializer settings, and the client's bootstrap addresses. The node
+owns routing, admission, and persistence. Moving durability to the server keeps application packages independent of the
+storage runtime.
 
 | Layer | Owns |
 | --- | --- |
@@ -66,22 +58,22 @@ See [Getting started](getting-started.md) for both setup paths.
 | **`Squirix.Server` (runtime)** | Key placement, journal/snapshot/recovery, binary cache hosting, health/metrics |
 | **`squirix-server` (host)** | Standalone process lifecycle and CLI |
 
-`Squirix.Server` does not reference the `Squirix` client assembly. Both assemblies compile the shared binary cache codec.
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="features-in-01"></a>
 
-## Features in 0.1
+## Choose a starting point
 
-- Strict client/server architecture with wire-contract boundaries
-- Strongly typed `ICache<T>` with explicit read results and expiration on writes
-- Binary TCP transport with optional TLS with a shared cache codec
-- Health, readiness and metrics on a dedicated HTTP/1.1 management listener with optional TLS
-- Opt-in journal-based durability with recovery on startup (`UsePersistence()` / `--persist`)
-- Snapshots and journal retention
-- Prometheus metrics and OpenTelemetry tracing
-- Static consistent-hash single-owner routing with bootstrap client failover
-- Standalone `squirix-server` CLI and optional .NET embedding
+Choose features by what the application or operator needs to do.
+
+| Need | Where to start |
+| --- | --- |
+| Share typed values between .NET processes | [Read and write a typed cache](getting-started.md#3-connect-and-use-a-typed-cache) |
+| Add a shared tier to HybridCache | [Microsoft distributed caching](distributed-cache.md) |
+| Connect a Redis client for supported single-key commands | [RESP endpoint](resp.md) |
+| Recover entries after a restart | [Persistence](persistence.md) |
+| Decide what remains available when a node fails | [Clustering and routing](clustering.md#consistency-guarantees) |
+| Check whether a node can serve traffic | [Observability](observability.md#health-routes) |
 
 ## Further reading
 
-- Package boundaries and wire contract: [architecture.md](architecture.md)
-- Run and embed a server: [getting-started.md](getting-started.md), [server-mode.md](server-mode.md)
-- Client API surface: [api.md](api.md)
+Follow [Getting started](getting-started.md) for a first round trip, [Architecture](architecture.md) for request boundaries, or [API reference](api.md) for an operation's result.

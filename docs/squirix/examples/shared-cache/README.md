@@ -1,14 +1,22 @@
 # Share a cache between processes
 
-Start a Squirix server using the [server guide](../../server-mode.md).
-The sample connects to `tcp://localhost:5001` by default. Set `Squirix__Endpoint` to use another node or an HTTPS endpoint for TLS.
-If the server requires JWT authentication, set `SQUIRIX_SAMPLE_BEARER_TOKEN` for the sample processes.
+Run the same sample twice as separate processes. The writer stores a typed banner, and the reader proves it can retrieve
+that value from the server without sharing application memory.
 
-From the repository root, write a typed banner in one process and read it back in another.
+## Start a server
 
-```shell
+Use the [server guide](../../server-mode.md). The sample defaults to `tcp://localhost:5001`. Set `Squirix__Endpoint` if the
+server listens elsewhere or requires an `https://` connection. Set `SQUIRIX_SAMPLE_BEARER_TOKEN` when it requires a JWT.
+
+## Write and read
+
+Run these commands from the product repository root:
+
+```bash
 dotnet run --project samples/shared-cache -- put welcome "Hello from the first process"
 dotnet run --project samples/shared-cache -- get welcome
 ```
 
-The second process prints `Hello from the first process`. Reading an unwritten key reports a miss and exits with code 1.
+The second process prints `Hello from the first process`. To check miss handling, read an unused key. The sample reports
+a miss and returns exit code 1. That is a normal cache result; a connection failure requires checking the address and
+[authentication](../../security/connection-authentication.md).

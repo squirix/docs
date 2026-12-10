@@ -1,121 +1,116 @@
 # Persistence
 
+Enable persistence when a node must recover entries after a restart. In-memory mode keeps entries for the life
+of the process. At replica factor one, a node recovers from its own storage. Replicated deployments use the
+replica-group log for durable writes.
+
 By default, squirix server nodes run as an in-memory cache without writing journal, manifest, or snapshot files. Enable
 persistence explicitly when a node should survive restarts with local durability.
 
 With RF=1, durability is **per node**: no replication and no automatic failover. For RF>1 replication and the RF>=3
 [automatic failover and quorum reads](configuration.md#automatic-failover-and-quorum-reads), see [configuration.md](configuration.md).
 
+Before choosing a configuration, decide which failure you need to recover from.
+
+| Failure | What to check |
+| --- | --- |
+| Restart of a single persistent node | Reattach its original data directory and check readiness after recovery. |
+| Loss of a node's storage | Local recovery needs an intact data directory or a backup. Check the [restore procedure](operational-runbook.md#restore). |
+| Loss of a replica-group member | Check the [remaining votes and failover settings](clustering.md#consistency-guarantees). |
+
 ## Enable persistence
 
-Embedded server using [server mode](server-mode.md#embedded-server):
+Choose a data directory that belongs to this node and remains available across restarts. Enable persistence before writing entries you need to recover.
+
+For an [embedded server](server-mode.md#embedded-server), configure it before startup:
 
 ```csharp
 options.UsePersistence("data");
 await using var server = await SquirixServer.StartAsync(options);
 ```
 
-Standalone CLI:
+For the standalone tool:
 
 ```bash
 squirix-server run --persist --data-dir data
 ```
 
-`DataDirectory` / `--data-dir` only applies when persistence is enabled (`UsePersistence()` or `--persist`).
+Selecting a directory alone does not enable persistence. Restart with the same identity, compatible version, and data directory to recover existing data.
 
 ## Write-ahead journal
 
-With persistence enabled and RF=1, a mutation waits for the per-node journal flush before it is applied to memory.
-For replicated writes, the replica group log is the durable source; their cache apply does not wait for the per-node
-cache journal flush. On startup, recovery loads the cache snapshot and journal, then replica-group recovery can reapply
-committed entries. See [durability guarantees](journal-group-commit.md#durability-guarantee).
+On an RF=1 persistent node, the server appends the mutation, flushes its journal record, and then applies it to
+memory. In a replica group the group log supplies durability. Applying a committed group entry to cache memory does
+not wait for another local journal flush.
 
-Readiness stays unhealthy until journal recovery completes (`journal_recovery` gate). Fatal maintenance failures also
-affect readiness — see [observability](observability.md).
+At startup, the node restores the cache snapshot and replays the journal. Replica recovery can then reapply
+committed group entries. Wait for the `journal_recovery` readiness check before routing traffic. See [Group
+commit](journal-group-commit.md#durability-guarantee) for the acknowledgement path.
 
-Journal on-disk growth is bounded by `JournalMaxTotalBytesMb` (default 2048 MiB on host `PersistenceOptions`; not a
-`appsettings.json` section in v0.1 public hosting). Oversize durable appends fail with `JOURNAL_DISK_QUOTA`
-and `/health/ready/details` exposes `journalDisk` pressure. Quota pressure alone does not change readiness. See
-[operational-runbook.md — Journal disk quota](operational-runbook.md#journal-disk-quota).
+The standard hosting configuration caps the journal tail at 2048 MiB. This is a host default, separate from the
+snapshot size and from any replica log. If an append would exceed the quota, the node reports `JOURNAL_DISK_QUOTA`.
+Inspect `journalDisk` in `/health/ready/details`. Quota pressure by itself does not make the node unready. See the
+[disk-quota procedure](operational-runbook.md#journal-disk-quota).
 
 ## Snapshots
 
-Periodic snapshots capture cache state and advance the journal watermark. Snapshot triggers run in the background while
-the node serves traffic.
+A snapshot captures cache entries at a replay boundary so the node can recover without replaying the entire journal.
+The background trigger runs while the node serves traffic. Use readiness details to see the snapshot age and whether
+a snapshot is in progress.
 
-Readiness reports snapshot age and in-flight state on `/health/ready/details`.
-
-A snapshot is also taken when the journal reaches its high-water mark (80% of `JournalMaxTotalBytesMb`, or of the segment
-count cap). That trigger ignores the minimum gap between snapshots and the latency throttle, and fires only while a closed
-segment exists that the last snapshot did not cover, so a snapshot that could free nothing is not repeated.
+The journal also requests a snapshot at 80% of the byte or segment-count limit. That request bypasses the minimum
+snapshot interval and latency throttle. It requires a closed segment that the previous snapshot did not cover, so
+work that cannot free a segment does not repeat indefinitely.
 
 ## Journal retention
 
-A snapshot covers every journal segment below its replay floor. Once the manifest naming the snapshot is in both slots, retention
-deletes those segments and the older snapshot files; the journal then holds only the tail after the snapshot, and the
-`JournalMaxTotalBytesMb` quota counts only that tail. A node whose state is larger than the quota therefore keeps accepting
-writes after its first snapshot. The journal reads the freed segments back into its capacity counters right after the pass,
-so a node at the quota is admitted again without a further append. A pass skipped by a crash is repeated at the next startup.
-Startup refuses a data directory where a journal segment above the manifest's current segment holds frames.
+The manifest identifies the snapshot and the journal replay floor. Retention removes older snapshots and segments
+below that floor after the new manifest has been flushed in both slots. The freed segments immediately reduce the
+journal's capacity counters. If a crash interrupts cleanup, startup retries it.
 
-Retention failures are visible as the `storage_retention_cleanup` readiness check and under `retentionCleanup` on
-`/health/ready/details`.
+Startup refuses a directory when a segment beyond the manifest's current segment still contains frames. Inspect
+`storage_retention_cleanup` and the `retentionCleanup` details if deletion fails. Keep the manifest and retained
+files together. See the [manifest publication order](manifest-format.md#man-current).
 
 ## On-disk layout
 
-When persistence is enabled, a node data directory typically contains:
+Copy the entire stopped node directory for a backup. These files refer to one another and must describe the same recovery point.
 
-- journal segment files ([binary journal format](journal-binary-format.md))
-- snapshot files ([binary snapshot format](snapshot-format.md), `.bsqx`)
-- the `man-current` manifest ([manifest format](manifest-format.md))
-- `node.lock`, the empty lock file described below
-- for RF>1, the activated topology stamp and the `replication` directory containing replica group state
+| Artifact | What recovery uses it for |
+| --- | --- |
+| [Journal segments](journal-binary-format.md) | Mutations after the snapshot boundary. |
+| [Snapshots](snapshot-format.md) | Cache entries at the recorded boundary. |
+| [Manifest](manifest-format.md) | The active journal and snapshot references. |
+| `node.lock` | Exclusive access while the server runs. |
+| `topology.stamp` and `replication/` | Activated topology and durable replica-group state when RF is greater than one. |
 
-Back up the complete data directory while the node is stopped, including replica group state when present, and retain
-the matching configuration and package version. Copying snapshots without matching journal/manifest metadata can break recovery.
-See the [backup procedure](operational-runbook.md#backup).
-
-Do not restore an older backup of an RF>1 node into a running cluster: it can roll back persisted votes, terms, and log state.
-The [RF=1 restore procedure](operational-runbook.md#restore) is not a replicated-node repair procedure; see
-[Starting a replica group](clustering.md#starting-a-replica-group) for replicated recovery constraints.
+Keep the corresponding configuration and binaries with the copy. Use the [backup
+procedure](operational-runbook.md#backup). Restoring an older RF>1 copy into a live group can roll back terms,
+votes, or log state; use the [replica recovery guidance](clustering.md#starting-a-replica-group).
 
 ## Data directory lock
 
-A running node holds an exclusive lock on `node.lock` in its data directory for its whole lifetime. A second process, or a
-second host in the same process, started on the same directory refuses to start with an error naming the directory.
-The operating system releases the lock when the process exits, so a crash needs no manual cleanup; leave `node.lock` in place
-and do not delete it from a running node. Network file systems that do not support file locking, and the
-`DOTNET_SYSTEM_IO_DISABLEFILELOCKING` environment switch, disable this protection. On Linux NFS, `flock` is emulated with per-process `fcntl` locks, so only other processes are detected,
-not a second host in the same process, and that host releases the lock when it stops.
-When the node finds the lock is not enforced, it still starts and logs a warning (event 1023) naming the directory; another node
-started on the same directory is then not detected.
+The node holds `node.lock` until it stops. A second process or embedded host using that path normally receives a
+startup error. Leave the lock file in place. The OS releases the lock when the process exits.
+
+Some network file systems and `DOTNET_SYSTEM_IO_DISABLEFILELOCKING` prevent the lock from being enforced. Linux NFS
+can emulate file locks on a per-process basis, which can miss a second host in the same process. If the node detects
+an unenforced lock, it logs event 1023 and starts. Make sure only one instance uses that directory.
 
 ## File permissions
 
-On Unix every file the node creates in the data directory, including temp files and `node.lock`, has mode `0600`, and every
-directory it creates has mode `0700`, whatever the process umask is. Only the owning user can read the cached keys and values
-or the journal and snapshot files. Windows keeps the access rules inherited from the parent directory.
+On Unix, new node-owned files use `0600` and directories use `0700`. The host sets file mode through the open
+handle. If the filesystem refuses the change for a file the node creates, startup or the file operation fails. On
+Windows, files inherit access rules from their parent.
 
-Creating a file sets its mode through the open handle, so the file system must support Unix permissions; a file system that
-refuses the change makes the node fail with an error naming the file.
-
-At startup, after the data directory lock is taken and before anything else is opened, the node restricts the entries it created
-itself: journal segments, snapshots, their temp files, the manifest, `node.lock`, the topology stamp, the `replication`
-directory, the group directories and the group files. Those with group or other permission bits are set to `0600` for files
-and `0700` for directories. Nothing else in the data directory is opened, listed or changed, so operator files, `lost+found`
-and unknown directories keep their modes, and a symbolic link under one of those names is skipped and not followed. When the
-node changed anything, it logs one warning (event 1024) with the directory and the number of entries changed. If one of its
-own entries cannot be changed, for example because another user owns it, startup fails with an error naming the path; run the
-node as the user that owns the data directory.
-
-If the data directory itself is accessible to other users and cannot be restricted, for example because a mounted volume belongs
-to another user, the node still starts and logs a warning (event 1025). Point the data directory at a subdirectory the node
-creates itself, so the node owns it and restricts it to `0700`.
-
-A backup agent or sidecar that runs under another user cannot read the data directory. Run it as the node's user, or give it
-its own access through a copy it is entitled to read.
+After locking the directory, the node restricts permissions on known journal, snapshot, manifest, topology, lock,
+and replica files. It skips symlinks and leaves unrelated files alone. Check events 1024 and 1025 for entries it
+changed and directories it could not restrict. If the node cannot set permissions on a file it owns, check the
+reported path and run with the expected storage owner. On a shared mount, use a private subdirectory owned by the
+node.
 
 ## Operator workflows
 
-See [operational runbook](operational-runbook.md) and [storage maintenance](storage-maintenance.md) for backup, restore,
-and startup diagnostics.
+If recovery fails, preserve the storage set and capture the startup error. The [storage maintenance
+guide](storage-maintenance.md) explains what the CLI can diagnose. Follow the [runbook](operational-runbook.md) to
+decide whether to restore an isolated RF=1 copy or investigate replica recovery.

@@ -1,8 +1,11 @@
 # Binary journal on-disk format
 
-Journal segments use the `.jsqx` extension with a fixed file header and length-prefixed frames.
+Use this layout to read a `.jsqx` journal segment. Start with the fixed file header, then consume
+length-prefixed frames in order. The opcode determines how to decode each payload.
 
 ## File header
+
+The header identifies the format before the reader considers any frame. Decode its multi-byte fields in little-endian order.
 
 | Offset | Size | Value        |
 |--------|------|--------------|
@@ -11,6 +14,8 @@ Journal segments use the `.jsqx` extension with a fixed file header and length-p
 
 ## Frame layout (little-endian)
 
+Read the frame length, then the encoded body and checksum. Use the declared length to find the next frame.
+
 ```text
 u32 frameLength      // body length only
 [body bytes]
@@ -18,6 +23,8 @@ u32 crc32c           // CRC32C over body
 ```
 
 ### Binary frame body
+
+The body identifies a mutation with an opcode and the target namespace and key. Decode the remaining bytes from the opcode's format.
 
 ```text
 u64 sequence
@@ -33,6 +40,8 @@ u32 payloadLen       // per opcode, see below
 
 ## Payload by opcode
 
+The current writer uses Put, Remove, and Put with eviction for ordinary cache changes. The eviction variant records the selected victim in the same checksummed frame as the put.
+
 | Opcode   | Name                                  | Payload                                                   |
 | -------- | ------------------------------------- | --------------------------------------------------------- |
 | 1        | Put                                   | cache-entry blob (`CacheEntryCodec`)                      |
@@ -44,28 +53,24 @@ u32 payloadLen       // per opcode, see below
 | 7        | PutWithEviction                       | eviction key, then the cache-entry blob                   |
 | 8        | PutWithEvictionAndMutationOperationId | mutation prefix, eviction key, then the cache-entry blob  |
 
-Ordinary writes use opcodes 1 and 2. Key-count eviction on a persistent single-copy cache uses opcode 7 when a put
-selects a victim. The eviction key is a `u16` byte length followed by the UTF-8 key in the put's namespace. The put and
-its eviction share the same checksum and durability decision. A frame with its own key as the victim records an
-insertion declined by the eviction policy.
-
-Recovery reads older opcodes 3 through 6. The mutation prefix of opcodes 4, 5, and 8 is `u16 operationIdLen`, the UTF-8
-operation ID, `u16 fingerprintLen`, and the UTF-8 fingerprint. Recovery applies the cache mutation from those frames
-and skips the historical outcome and intent records.
+A recorded victim is a `u16` length followed by its UTF-8 key in the put's namespace. If it is the incoming key, the
+eviction policy declined the insertion. For opcodes 4, 5, and 8, decode the operation ID and fingerprint prefix as
+two `u16`-length-prefixed UTF-8 strings. Replay skips historical outcome-only and intent records and applies the
+mutation records.
 
 ## Cache-entry frames
 
-Every cache-entry frame is either a Put of the complete resulting entry (value, version, tags, and the absolute expiration deadline at
-whole-millisecond precision or none) or a Remove. A touch, clearing an entry's TTL with `RemoveExpirationAsync`, or updating an entry journals a Put of the entry it
-decided, so no frame depends on how an earlier frame replayed.
+Replay a Put as the complete resulting entry. Touch, TTL removal, and update record that same post-mutation shape,
+including version, tags, and the absolute expiration in whole milliseconds. A Remove drops the key regardless of
+TTL.
 
-Replay applies frames in order. A `Remove` deletes the key regardless of its expiration deadline. With local-clock
-expiration (replication factor 1), an expired `Put` also removes the key, superseding any earlier value. With
-replicated expiration, recovery preserves the entry even after its deadline. The leader removes it through a
-replicated mutation. Recovering from a snapshot and replaying the remaining frames follows the same rules as
-replaying the journal. A put with eviction removes the recorded victim even if the incoming entry has already expired.
+With RF=1 and local expiration, an already expired Put supersedes the previous value and removes the key. With
+replicated expiration, replay retains it until the leader removes it through a committed mutation. If an eviction is
+recorded, replay removes the victim even when the incoming entry has expired. Snapshot and journal recovery use the
+same expiry model.
 
 ## File format version
 
-The file header version is `5`. A segment with any other non-zero version under the journal magic is rejected on read and recovery
-with an error, and is never truncated or repaired. An opcode value outside the table above fails decoding.
+The current header version is 5. An unsupported nonzero version under the journal magic fails recovery without
+repair or truncation. An unknown opcode fails decoding. Use the matching server version to inspect older
+directories.
