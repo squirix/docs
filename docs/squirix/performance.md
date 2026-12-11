@@ -4,6 +4,8 @@ Choose the benchmark that matches the deployment you are evaluating. A single-no
 writes through a durable quorum do different work before replying. Compare results within the same workload and at
 the same offered load.
 
+To measure a running Squirix server through the native SDK or RESP, use the [Squirix Benchmark Tool](testing/squirix-bench.md).
+
 <!-- benchmark-results -->
 
 <!-- markdownlint-disable-next-line MD033 -->
