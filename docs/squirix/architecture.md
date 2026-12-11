@@ -61,4 +61,4 @@ shutdown, and the hosting package exposes those lifecycle boundaries to embedded
 Each configured replica group keeps an ordered history for its owner range. With automatic failover enabled and enough
 votes, a follower can take leadership. A follower missing compacted history receives a state transfer before it
 resumes normal apply. Read [Clustering and routing](clustering.md) for deployment behavior and
-[Replication consensus](architecture/replication-consensus.md) for the protocol, invariants, and evidence limits.
+[Replication consensus](architecture/replication-consensus.md) for elections, quorum reads, and replica recovery.

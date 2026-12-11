@@ -46,8 +46,7 @@ depends on replica factor, persistence, and the read and failover settings.
 
 ## Non-Goals
 
-The public cache API provides single-key operations. It does not offer transactions across owners or automatic
-rebalancing for the configured static topology. The [process chaos tests](testing/process-chaos.md) check register
-histories for their exercised scenarios. They do not establish a cluster-wide proof.
+The public cache API provides single-key consistency. Transactions across owners are outside that guarantee.
+In [a Squirix 0.3 cluster](architecture/dynamic-cluster.md), the catalog can move slots between groups as membership changes.
 
 For a failed deployment, see the [operational runbook](operational-runbook.md).
