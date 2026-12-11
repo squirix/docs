@@ -29,8 +29,8 @@ Use the hosting library when the application controls node startup and shutdown.
 
 ```bash
 dotnet new console --framework net10.0 -o SquirixHost
-dotnet add SquirixHost/SquirixHost.csproj package squirix.server --prerelease
-dotnet add SquirixHost/SquirixHost.csproj package squirix --prerelease
+dotnet add SquirixHost/SquirixHost.csproj package squirix.server
+dotnet add SquirixHost/SquirixHost.csproj package squirix
 ```
 
 Replace `SquirixHost/Program.cs` with the following example. The client is disposed before the server because their lifetimes are nested:

@@ -13,7 +13,7 @@ Keep `AddHybridCache` and switch the distributed provider registration from `Add
 `AddSquirixCache`. Install the provider version that matches the server:
 
 ```shell
-dotnet add package squirix.extensions.caching --prerelease
+dotnet add package squirix.extensions.caching
 ```
 
 Point it to the binary cache listener:

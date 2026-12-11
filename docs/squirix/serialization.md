@@ -25,7 +25,7 @@ connection is opened.
 
 ```bash
 dotnet new console --framework net10.0 -o TypedCacheDemo
-dotnet add TypedCacheDemo/TypedCacheDemo.csproj package squirix --prerelease
+dotnet add TypedCacheDemo/TypedCacheDemo.csproj package squirix
 ```
 
 Use the following example to write and read the same type:

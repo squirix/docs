@@ -36,15 +36,15 @@ Install according to the role the process owns. NuGet package IDs are lowercase;
 | `squirix.extensions.caching` | Microsoft `IDistributedCache` provider and HybridCache L2 |
 
 ```bash
-dotnet add package squirix --prerelease
+dotnet add package squirix
 ```
 
 ```bash
-dotnet tool install --global squirix.server.tool --prerelease
+dotnet tool install --global squirix.server.tool
 ```
 
 ```bash
-dotnet add package squirix.server --prerelease
+dotnet add package squirix.server
 ```
 
 Use matching versions when the server tool, SDK, or adapter are installed separately.
