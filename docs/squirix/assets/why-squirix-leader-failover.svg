@@ -3,27 +3,42 @@
   <desc id="desc">The client sets the listing price to 120 coins. A and B durably record the write before the client gets success. A crashes. B and C elect B. The same client reads the price of 120 coins from the new leader.</desc>
   <defs>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r="1" fill="#33415c" opacity=".54"/>
+      <circle cx="1" cy="1" r="1" fill="var(--grid)" opacity=".54"/>
     </pattern>
   </defs>
   <style>
-    text { font-family: system-ui, "Segoe UI", sans-serif; fill: #f1f5ff; }
+    :root {
+      color-scheme: light dark;
+      --canvas: light-dark(#f0eee9, #0c1516);
+      --divider: light-dark(#cddbd9, #2b4446);
+      --grid: light-dark(#bbcfcf, #304749);
+      --surface: light-dark(#f7f5f1, #132123);
+      --ink: light-dark(#132527, #ebf4f3);
+      --secondary: light-dark(#465f61, #aac0c0);
+      --track: light-dark(#467c7e, #6eb4b6);
+      --aqua: light-dark(#246266, #85ced1);
+      --success: light-dark(#174e51, #a7e1e3);
+      --teal-wash: light-dark(#deeeec, #1a3638);
+      --fault: light-dark(#8b402d, #efb49e);
+      --fault-wash: light-dark(#f4e3db, #392724);
+    }
+    text { font-family: system-ui, "Segoe UI", sans-serif; fill: var(--ink); }
     .label { font-size: 16px; font-weight: 700; letter-spacing: 1.5px; }
     .heading { font-size: 24px; font-weight: 700; }
-    .detail { font-size: 18px; fill: #c1cce0; }
+    .detail { font-size: 18px; fill: var(--secondary); }
     .code { font-family: ui-monospace, Consolas, monospace; font-size: 18px; }
-    .accent { fill: #cdbaff; }
-    .ok { fill: #8ef0d5; }
-    .fault { fill: #ffb3c0; }
-    .card { fill: #14203a; stroke: #3b4d70; stroke-width: 1.5; }
+    .accent { fill: var(--aqua); }
+    .ok { fill: var(--success); }
+    .fault { fill: var(--fault); }
+    .card { fill: var(--surface); stroke: var(--divider); stroke-width: 1.5; }
     .line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   </style>
-  <rect x="1" y="1" width="958" height="302" rx="24" fill="#0d162a" stroke="#273653" stroke-width="2"/>
+  <rect x="1" y="1" width="958" height="302" rx="24" fill="var(--canvas)" stroke="var(--divider)" stroke-width="2"/>
   <rect x="2" y="2" width="956" height="300" rx="23" fill="url(#grid)"/>
-  <path d="M68 55h828" class="line" stroke="#51618a"/>
-  <circle cx="62" cy="55" r="17" fill="#322653" stroke="#ab91e8" stroke-width="1.5"/>
-  <circle cx="370" cy="55" r="17" fill="#38243a" stroke="#e3899e" stroke-width="1.5"/>
-  <circle cx="678" cy="55" r="17" fill="#193e43" stroke="#76c5b3" stroke-width="1.5"/>
+  <path d="M68 55h828" class="line" stroke="var(--track)"/>
+  <circle cx="62" cy="55" r="17" fill="var(--teal-wash)" stroke="var(--aqua)" stroke-width="1.5"/>
+  <circle cx="370" cy="55" r="17" fill="var(--fault-wash)" stroke="var(--fault)" stroke-width="1.5"/>
+  <circle cx="678" cy="55" r="17" fill="var(--teal-wash)" stroke="var(--success)" stroke-width="1.5"/>
   <text x="62" y="61" text-anchor="middle" class="label accent">1</text>
   <text x="370" y="61" text-anchor="middle" class="label fault">2</text>
   <text x="678" y="61" text-anchor="middle" class="label ok">3</text>
@@ -32,20 +47,20 @@
   <text x="50" y="124" class="label accent">COMMIT</text>
   <text x="50" y="157" class="heading">A and B record it</text>
   <text x="50" y="184" class="detail">Two durable copies</text>
-  <rect x="50" y="206" width="244" height="44" rx="9" fill="#29234a"/>
+  <rect x="50" y="206" width="244" height="44" rx="9" fill="var(--teal-wash)"/>
   <text x="66" y="234" class="code accent">SET 120 coins → OK</text>
 
   <rect x="338" y="90" width="284" height="184" rx="16" class="card"/>
   <text x="358" y="124" class="label fault">CRASH</text>
   <text x="358" y="157" class="heading">Node A goes down</text>
   <text x="358" y="184" class="detail">B and C elect B</text>
-  <rect x="358" y="206" width="244" height="44" rx="9" fill="#301f36"/>
-  <text x="374" y="234" class="detail fault" style="fill:#ffb3c0">Brief election window</text>
+  <rect x="358" y="206" width="244" height="44" rx="9" fill="var(--fault-wash)"/>
+  <text x="374" y="234" class="detail fault" style="fill:var(--fault)">Brief election window</text>
 
   <rect x="646" y="90" width="284" height="184" rx="16" class="card"/>
   <text x="666" y="124" class="label ok">RESUME</text>
   <text x="666" y="157" class="heading">B serves the key</text>
   <text x="666" y="184" class="detail">Same client session</text>
-  <rect x="666" y="206" width="244" height="44" rx="9" fill="#143d43"/>
+  <rect x="666" y="206" width="244" height="44" rx="9" fill="var(--teal-wash)"/>
   <text x="682" y="234" class="code ok">GET → 120 coins</text>
 </svg>
