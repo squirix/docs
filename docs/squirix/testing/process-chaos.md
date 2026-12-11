@@ -130,7 +130,7 @@ are not uploaded. Cleanup attempts to collect all logs, remove the containers an
 
 ## Dynamic cluster correctness runs in 0.3
 
-The Squirix 0.3 preview workflows exercise the [dynamic topology](../architecture/dynamic-cluster.md).
+The Squirix 0.3 workflows exercise the [dynamic topology](../architecture/dynamic-cluster.md).
 
 Pull request smoke runs launch separate dynamic host processes with private volumes and peer mTLS. They identify serving leaders from the native topology,
 stop the observed process abruptly and verify the SDK can continue using the cluster. The RF3 and RF5 handoff scenarios keep separate clients reading and writing

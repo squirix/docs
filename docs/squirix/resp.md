@@ -13,7 +13,7 @@ Check the current cache state before deciding whether to repeat the write.
 ## Configure the Listener
 
 In a static deployment, Squirix presents a standalone RESP endpoint to Redis clients and routes supported commands
-internally. For the 0.3 preview, see [Redis Cluster clients](#redis-cluster-clients). In the server file configure
+internally. For Squirix 0.3, see [Redis Cluster clients](#redis-cluster-clients). In the server file configure
 `Squirix:Resp`:
 
 ```json
@@ -85,7 +85,7 @@ See [External JWT signing keys](security/jwt-signing-keys.md) for the host setti
 
 ## Redis Cluster clients
 
-For a [dynamic cluster](architecture/dynamic-cluster.md) in Squirix 0.3 preview, configure a cluster-aware Redis
+For a [dynamic cluster](architecture/dynamic-cluster.md) in Squirix 0.3, configure a cluster-aware Redis
 client with the advertised TLS RESP addresses as seeds. `CLUSTER SLOTS` and `CLUSTER SHARDS` report serving primaries.
 `CLUSTER KEYSLOT key` returns a slot from 0 to 16,383 and accepts arbitrary key bytes. A nonempty tag between the
 first opening brace and its next closing brace selects the bytes to hash. An empty or unmatched tag selects the whole key.
@@ -118,7 +118,7 @@ A request can have up to eight arguments, 1 MiB per bulk string, and 1 MiB plus 
 and mutation limits still apply.
 
 The 0.2 listener supports single-key cache operations. `UNLINK` uses the same single-key removal as `DEL`.
-For discovery and redirects in 0.3 preview, see [Redis Cluster clients](#redis-cluster-clients).
+For discovery and redirects in Squirix 0.3, see [Redis Cluster clients](#redis-cluster-clients).
 Hash commands, additional expiry conditions, scripting, and Pub/Sub are outside the supported command set.
 
 ## Docker

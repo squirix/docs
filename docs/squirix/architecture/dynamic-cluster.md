@@ -1,6 +1,6 @@
 # Dynamic cluster setup
 
-This guide applies to the Squirix 0.3 preview. Use compatible 0.3 builds of the SDK and server.
+This guide applies to Squirix 0.3. Use compatible 0.3 builds of the SDK and server.
 
 Use the same Squirix server build on all nodes. Give each node a fresh persistent volume and a unique node ID.
 Squirix refuses to initialize or join from a volume that holds a static cluster or standalone cache. Keep those volumes with their original deployment.
