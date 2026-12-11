@@ -1,6 +1,8 @@
 # Dynamic cluster setup
 
-This guide applies to Squirix 0.3. Use compatible 0.3 builds of the SDK and server.
+Squirix 0.3 uses a dynamic catalog for every cluster deployment. Use compatible 0.3 builds of the SDK and server.
+Set `GenesisManifestPath` for a bootstrap node or `Join` for a new member. Returning nodes can restore their durable identity from disk.
+Remove legacy `Peers`, `VirtualNodes` and `ConfigurationGeneration` settings before starting a 0.3 server.
 
 Use the same Squirix server build on all nodes. Give each node a fresh persistent volume and a unique node ID.
 Squirix refuses to initialize or join from a volume that holds a static cluster or standalone cache. Keep those volumes with their original deployment.
@@ -67,7 +69,6 @@ Keep `RebalanceDiagnosticSlot` set to `0` on all three bootstrap hosts for this 
       "NodeId": "a",
       "Uri": "https://a.example.test:7100/",
       "ReplicaCount": 3,
-      "DynamicClusterEnabled": true,
       "PersistenceEnabled": true,
       "ReplicationEnabled": true,
       "AutomaticFailoverEnabled": true,
