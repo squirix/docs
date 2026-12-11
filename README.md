@@ -7,6 +7,7 @@ Documentation for projects maintained by Squirix.
 Distributed caching for .NET with the Squirix SDK and Squirix Server.
 
 - [Read the docs](https://squirix.io/docs/)
+- [Why Squirix?](docs/squirix/architecture/why-squirix.md)
 - [Getting started](docs/squirix/getting-started.md)
 - [Examples](docs/squirix/examples/)
 - [Source code](https://github.com/squirix/squirix)
