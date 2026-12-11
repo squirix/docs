@@ -1,11 +1,13 @@
-# Binary snapshot format (`.bsqx`)
+# Binary Snapshot Format
+
+<!-- description: Inspect snapshot headers and records, including the replica state used during recovery. -->
 
 Use this reference to inspect a binary snapshot. Read the file header before decoding entries. For recovery and
 compatibility work, use the record layout, publication rules, and replica snapshot notes together.
 
 On-disk snapshot files use extension `.bsqx` and filename pattern `snp-NNNNNN.bsqx`.
 
-## File layout
+## File Layout
 
 A cache snapshot uses format version 3. Read the fixed header before processing any records. An unsupported version stops recovery. It is not treated as an absent snapshot.
 
@@ -20,7 +22,7 @@ The file has no total-length field. Readers use 64-bit offsets, with a 1 GiB lim
 the reflected Castagnoli polynomial `0x82F63B78`. Allow disk headroom for a new file alongside the published snapshot;
 see the [runbook](operational-runbook.md#snapshot-artifacts-and-memory-pressure).
 
-## Record layout
+## Record Layout
 
 Decode each record by its kind and body length. Check the record body CRC before decoding it. The file checksum covers the version and record bytes.
 
@@ -31,7 +33,7 @@ Decode each record by its kind and body length. Check the record body CRC before
 | body      | recordLen | payload                            |
 | crc32c    | 4         | CRC32C over `body` only            |
 
-## Entry body
+## Entry Body
 
 The entry record identifies the namespace and key before the encoded cache-entry payload.
 
@@ -41,7 +43,7 @@ The entry record identifies the namespace and key before the encoded cache-entry
 | key       | `u16` UTF-8 byte length + UTF-8 bytes         |
 | entry     | cache-entry blob (see below)                  |
 
-## Cache-entry blob
+## Cache-Entry Blob
 
 Read the entry metadata and then decode its value according to the declared kind.
 
@@ -57,7 +59,7 @@ Read the entry metadata and then decode its value according to the declared kind
 | valueKind       | `u8`                                               |
 | value           | kind-specific payload                              |
 
-### Value kinds
+### Value Kinds
 
 Use the kind byte to distinguish native scalar values, opaque binary data, and client JSON bytes.
 
@@ -77,7 +79,10 @@ the length and record structure without parsing those bytes as a JSON document. 
 fail later if the payload cannot be decoded. This differs from the JSON validation in the 0.2.0 release. Unknown kinds,
 including values 8 and above, fail decoding.
 
-## Historical node outcome body
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="historical-node-outcome-body"></a>
+
+## Historical Node Outcomes
 
 The current cache node snapshot writes entries. Recovery recognizes historical outcome records so it can read the entry
 stream. The body starts with a state marker:
@@ -107,7 +112,7 @@ A started record continues with:
 A zero-length response can still represent a completed operation. Use the state marker to distinguish it from a started
 intent. The reader accepts this layout in version 3 and refuses the earlier layout without the state marker.
 
-## Publish semantics
+## Publish Semantics
 
 The writer creates `snp-NNNNNN.tmp` and moves it to `snp-NNNNNN.bsqx` without overwriting a file. It chooses an index
 above the manifest's index and all completed snapshot files. The manifest then selects the active snapshot.
@@ -116,7 +121,7 @@ If a crash leaves a completed file that the manifest does not name, the next wri
 snapshots below the published index after the manifest has moved. It keeps files at or above that index. A manifest
 without a snapshot does not remove any completed snapshots until a later publication.
 
-## Replica-group snapshots
+## Replica-Group Snapshots
 
 A group checkpoint is a separate image used for compaction, recovery, and state transfer. The generation file is
 `group.checkpoint-<generation>.snapshot`. The current source writes version 6; version 5 describes the earlier format.

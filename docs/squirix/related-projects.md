@@ -1,10 +1,12 @@
-# Related projects
+# Related Projects
+
+<!-- description: Compare caching systems by client API, wire protocol, and behavior during failures. -->
 
 Use this comparison to decide which systems to evaluate. Compare programming models, protocols, and failure
 guarantees against your workload. The comparison reflects upstream documentation available in October 2026. See
 [Sources](#sources) for details.
 
-## squirix in brief
+## Squirix in Brief
 
 Squirix provides a typed .NET cache API, single-key operations, static routing, and optional persistence and replication.
 Evaluate the deployment mode you need: a loopback process, a persistent standalone node, and an automatically failing over
@@ -28,7 +30,7 @@ A server may expose more than one consistency model or replication mode.
 | [RedisRaft](#redis-cluster-and-redisraft)                   | C (module)     | Raft                                                    | Strong; not production-ready per its README          |
 | [etcd, Consul, ZooKeeper](#etcd-consul-and-zookeeper)       | Go / Java      | Raft / ZAB                                              | Read guarantees depend on API and mode               |
 
-## .NET projects
+## .NET Projects
 
 ### Kahuna
 
@@ -55,7 +57,7 @@ Compare the chosen NCache topology and replication mode with the failure behavio
 Compare the RESP operations your clients already use, along with the replication and durability of the selected
 Garnet mode. A Redis-compatible command surface does not establish the same acknowledgement or failover behavior.
 
-## JVM data grids
+## JVM Data Grids
 
 ### Apache Ignite 3
 
@@ -67,14 +69,20 @@ typed single-key cache, evaluate its transaction and placement model directly.
 Identify the particular data structure first. The CP subsystem and partitioned maps have different guarantees.
 Compare the structure your application uses rather than assigning a single consistency label to the platform.
 
-## Other key-value systems
+## Other Key-Value Systems
 
-### Redis Cluster and RedisRaft
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="redis-cluster-and-redisraft"></a>
+
+### Redis Clustering
 
 Compare the stock cluster's asynchronous replication with the specific Raft integration and release you are
 evaluating. Check acknowledged-write loss, operation coverage, and maintenance status in the upstream docs.
 
-### etcd, Consul and ZooKeeper
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="etcd-consul-and-zookeeper"></a>
+
+### Coordination Systems
 
 These systems commonly hold coordination or service-discovery state. For an application cache workload, compare
 object sizes, throughput, and latency separately from strong reads, watches, and membership behavior.

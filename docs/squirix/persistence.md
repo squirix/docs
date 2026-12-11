@@ -18,7 +18,7 @@ Before choosing a configuration, decide which failure you need to recover from.
 | Loss of a node's storage | Local recovery needs an intact data directory or a backup. Check the [restore procedure](operational-runbook.md#restore). |
 | Loss of a replica-group member | Check the [remaining votes and failover settings](clustering.md#consistency-guarantees). |
 
-## Enable persistence
+## Enable Persistence
 
 Choose a data directory that belongs to this node and remains available across restarts. Enable persistence before writing entries you need to recover.
 
@@ -37,7 +37,7 @@ squirix-server run --persist --data-dir data
 
 Selecting a directory alone does not enable persistence. Restart with the same identity, compatible version, and data directory to recover existing data.
 
-## Write-ahead journal
+## Write-Ahead Journal
 
 On an RF=1 persistent node, the server appends the mutation, flushes its journal record, and then applies it to
 memory. In a replica group the group log supplies durability. Applying a committed group entry to cache memory does
@@ -62,7 +62,7 @@ The journal also requests a snapshot at 80% of the byte or segment-count limit. 
 snapshot interval and latency throttle. It requires a closed segment that the previous snapshot did not cover, so
 work that cannot free a segment does not repeat indefinitely.
 
-## Journal retention
+## Journal Retention
 
 The manifest identifies the snapshot and the journal replay floor. Retention removes older snapshots and segments
 below that floor after the new manifest has been flushed in both slots. The freed segments immediately reduce the
@@ -72,7 +72,7 @@ Startup refuses a directory when a segment beyond the manifest's current segment
 `storage_retention_cleanup` and the `retentionCleanup` details if deletion fails. Keep the manifest and retained
 files together. See the [manifest publication order](manifest-format.md#man-current).
 
-## On-disk layout
+## On-Disk Layout
 
 Copy the entire stopped node directory for a backup. These files refer to one another and must describe the same recovery point.
 
@@ -88,7 +88,7 @@ Keep the corresponding configuration and binaries with the copy. Use the [backup
 procedure](operational-runbook.md#backup). Restoring an older RF>1 copy into a live group can roll back terms,
 votes, or log state; use the [replica recovery guidance](clustering.md#starting-a-replica-group).
 
-## Data directory lock
+## Data Directory Lock
 
 The node holds `node.lock` until it stops. A second process or embedded host using that path normally receives a
 startup error. Leave the lock file in place. The OS releases the lock when the process exits.
@@ -97,7 +97,7 @@ Some network file systems and `DOTNET_SYSTEM_IO_DISABLEFILELOCKING` prevent the 
 can emulate file locks on a per-process basis, which can miss a second host in the same process. If the node detects
 an unenforced lock, it logs event 1023 and starts. Make sure only one instance uses that directory.
 
-## File permissions
+## File Permissions
 
 On Unix, new node-owned files use `0600` and directories use `0700`. The host sets file mode through the open
 handle. If the filesystem refuses the change for a file the node creates, startup or the file operation fails. On
@@ -109,7 +109,7 @@ changed and directories it could not restrict. If the node cannot set permission
 reported path and run with the expected storage owner. On a shared mount, use a private subdirectory owned by the
 node.
 
-## Operator workflows
+## Operator Workflows
 
 If recovery fails, preserve the storage set and capture the startup error. The [storage maintenance
 guide](storage-maintenance.md) explains what the CLI can diagnose. Follow the [runbook](operational-runbook.md) to

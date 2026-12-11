@@ -1,4 +1,6 @@
-# External JWT signing keys
+# JWT Signing Keys
+
+<!-- description: Choose symmetric keys or an OIDC issuer for client tokens and rotate the signing keys safely. -->
 
 Choose who issues application JWTs and how the server learns their signing keys. A static signing key and an
 OIDC authority have different rotation procedures.
@@ -17,7 +19,10 @@ Squirix node     <--mTLS (cluster CA)-->  internal listener (no JWT)
 
 Environment variable reference: [configuration.md](../configuration.md#environment-variables).
 
-## Two external auth modes
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="two-external-auth-modes"></a>
+
+## External Auth Modes
 
 Choose between a configured symmetric key and authority-based key discovery. Each server must agree on issuer and
 audience for the tokens its clients send.
@@ -29,19 +34,25 @@ audience for the tokens its clients send.
 
 The symmetric mode accepts one configured key. It has no built-in overlap of multiple active symmetric keys.
 
-## Blast radius (symmetric mode)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="blast-radius-symmetric-mode"></a>
+
+## Symmetric Key Exposure
 
 Every node configured with the same symmetric key can accept tokens signed with that key. Treat a leak as affecting all
 deployments that reused it. The external signing key does not authenticate peer certificates. Keep external JWT material
 and internode mTLS keys separate.
 
-## Production recommendation
+## Production Recommendation
 
 Use an OIDC authority when your deployment needs key rotation through published JWKS. For a symmetric deployment, keep the
 key in deployment secret storage, use a separate key per environment, and plan for a coordinated cutover. The public
 development key is only for the disposable Compose example.
 
-## Generate a per-environment symmetric key
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="generate-a-per-environment-symmetric-key"></a>
+
+## Generate Symmetric Keys
 
 Generate at least 32 random bytes for each environment and encode them as base64. Store the output as a secret instead
 of checking it in.
@@ -54,7 +65,7 @@ openssl rand -base64 48
 Set the corresponding issuer, audience, and `SQUIRIX_JWT_SIGNING_KEY` on the server. Issue tokens with the matching
 settings. See [external authentication settings](../configuration.md#external-authentication).
 
-## Rotating symmetric keys
+## Rotating Symmetric Keys
 
 The server loads its single symmetric key at startup. With no overlap window, plan the change as a hard cutover.
 
@@ -66,7 +77,10 @@ The server loads its single symmetric key at startup. With no overlap window, pl
 Restart closes existing node connections. A client that reopens one must supply a current token. See
 [connection renewal](connection-authentication.md#expiry-and-renewal).
 
-## Rotating OIDC / JWKS keys
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="rotating-oidc--jwks-keys"></a>
+
+## OIDC Key Rotation
 
 Publish the new verification key before issuing tokens that use it. Leave the previous verification key available while
 old tokens are expected to remain usable. Squirix obtains keys from authority metadata and caches them, so verify a new
@@ -75,7 +89,10 @@ connection against the new signing key rather than assuming metadata changes are
 A cache connection authenticates at its handshake and is subject to its lifetime bounds. Check the
 [metadata and renewal behavior](connection-authentication.md#signing-keys-and-authority-metadata) before removing old keys.
 
-## Separate secrets: JWT vs cluster mTLS
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="separate-secrets-jwt-vs-cluster-mtls"></a>
+
+## JWT and mTLS
 
 Rotate client credentials and peer certificates as two distinct operations.
 
@@ -87,7 +104,7 @@ Rotate client credentials and peer certificates as two distinct operations.
 Changing an application token key does not rotate the peer trust root. Follow the [mTLS procedure](internode-mtls.md#certificate-rotation-high-level)
 for the peer listener.
 
-## Related documentation
+## Related Documentation
 
 See [Configuration](../configuration.md#external-authentication), [Connection
 authentication](connection-authentication.md), and [Container security](../containerization.md#security).

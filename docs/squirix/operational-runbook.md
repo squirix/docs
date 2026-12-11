@@ -1,5 +1,7 @@
 # Operational Runbook
 
+<!-- description: Diagnose failed writes, pressure on disk or memory, and startup failures before choosing a recovery procedure. -->
+
 Start with the symptom. If a server is unavailable, capture startup or readiness output before changing files.
 For failed writes, establish whether the node rejected admission, reached a journal quota, or could not confirm
 the write. Use the recovery procedure that matches the evidence.
@@ -13,7 +15,7 @@ Related documents:
 
 Treat upgrades between Squirix **0.x** releases as potentially breaking unless the target release documents compatibility.
 
-## First response
+## First Response
 
 Protect the data before trying to restore traffic.
 
@@ -47,7 +49,7 @@ Start with the management listener endpoints in this order:
 Use the [diagnostics reference](diagnostics.md) to interpret fields and instrument names. Loopback details and scrapes are
 anonymous where enabled. See [Loopback trust](diagnostics.md#metrics-loopback-trust) when processes share the host.
 
-## Memory pressure
+## Memory Pressure
 
 Read `memoryPressure` in readiness details when [memory accounting is
 enabled](configuration.md#memory-pressure-squirixsettingsjson). Compare estimated bytes and entry count with the
@@ -61,7 +63,7 @@ transfers past the admission limit. Investigate the amount of replicated data be
 Use the `Squirix` meter and logs to distinguish a limit reached by live data from repeated admission failures.
 Reduce the pressure at its source, then confirm growing writes are admitted again.
 
-## Journal disk quota
+## Journal Disk Quota
 
 Inspect `journalDisk` in `/health/ready/details`, including the used bytes, high-water mark, quota, and active write
 rejection. The public host defaults to 2048 MiB of journal segments. The segment size and count limits can also
@@ -83,7 +85,7 @@ file system does not change a full journal's accounting.
 If snapshots or retention fail, fix the disk access, space, or I/O error and verify that the replay floor advances.
 Do not remove segments by hand. Check that usage falls and a representative write succeeds before reopening traffic.
 
-## Runtime backpressure
+## Runtime Backpressure
 
 Distinguish an overloaded operation queue from a full journal or a memory admission rejection. Runtime backpressure
 limits in-flight operations and queued operations before the logical cache request reaches local or clustered
@@ -110,7 +112,10 @@ versions, and serializer configuration with the copy.
 
 An RF>1 backup is useful for diagnosis and preservation. It is not a procedure for rolling an individual live replica back.
 
-## Snapshot artifacts and memory pressure
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="snapshot-artifacts-and-memory-pressure"></a>
+
+## Snapshot Memory Pressure
 
 Background snapshots still run under critical memory pressure. Snapshot capture holds entry references, so it
 requires transient memory proportional to the number of entries. The snapshot gives retention a newer replay floor
@@ -150,7 +155,7 @@ recovery.
 Check recent package or serializer changes and the [format rules](snapshot-format.md). For a single node, restore a
 known compatible copy. For a replicated node, investigate group readiness and recover through the replica protocol.
 
-## State transfer
+## State Transfer
 
 If a follower needs log entries the leader has compacted, the leader can send the group state and resume catch-up at
 its log boundary. It repairs one follower at a time. See the [protocol
@@ -173,7 +178,7 @@ identifies this wait. If the wait ends with `journal-full`, inspect snapshot fai
 A transfer can also leave the follower in critical memory pressure: replica apply does not shed already committed data
 through normal write admission. See [Memory pressure](#memory-pressure).
 
-## Activated topology stamp
+## Activated Topology Stamp
 
 Read the mismatch named in the error. The activated directory records replica count, configuration generation, and
 topology fingerprint. A stamped RF>1 directory cannot be opened as an RF=1 node.
@@ -198,7 +203,7 @@ documents compatibility. Back up every node before replacing packages.
 
 After startup, verify health on the management listener and required JWT behavior on remote cache and diagnostics connections. Reopen traffic after the checks pass.
 
-## Escalation checklist
+## Escalation Checklist
 
 Attach the node and package versions, OS and runtime, serializer, node ID, peer list, and relevant [effective settings](configuration.md).
 Include readiness details, the storage file inventory, the earliest recovery or transport error, request IDs, and actions already taken.

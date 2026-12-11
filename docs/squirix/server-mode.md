@@ -1,4 +1,6 @@
-# Server mode
+# Server Mode
+
+<!-- description: Choose between running the server tool as a separate process and hosting a node inside a .NET application. -->
 
 Use the server tool for a separate cache process. Use the server library if another .NET process must own the
 node lifecycle. Clients connect over binary TCP in both modes. The RESP listener defaults to loopback port 6379.
@@ -6,7 +8,7 @@ node lifecycle. Clients connect over binary TCP in both modes. The RESP listener
 For the .NET 10 build on Linux and macOS, use .NET 10.0.15 or a later .NET 10 patch.
 Earlier .NET 10 builds can silently lose disk flush errors and are rejected at startup.
 
-## Standalone host
+## Standalone Host
 
 Install `squirix.server.tool` and run `squirix-server run` for a separate node. By default the SDK endpoint is
 `tcp://localhost:5001`. Use `--tls` to protect the binary and RESP listeners and `--persist --data-dir data` to
@@ -21,7 +23,7 @@ Client authentication and peer trust are separate. For a multi-node deployment c
 mTLS](security/internode-mtls.md) along with the [listener and environment
 settings](configuration.md#environment-variables).
 
-## Embedded server
+## Embedded Server
 
 Use the hosting library when the application controls node startup and shutdown. Install the server and client packages at the same version:
 

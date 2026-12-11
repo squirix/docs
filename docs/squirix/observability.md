@@ -3,7 +3,7 @@
 Check HTTP health before routing requests to a node. Use metrics to see whether a problem affects one node or
 the deployment. Use traces to separate client wait time from the work the server did to handle a request.
 
-## Health routes
+## Health Routes
 
 Probe the management listener, whose origin may differ from the binary endpoint. Use liveness to determine whether
 the process answers. Use readiness to decide whether to send it cache traffic.
@@ -32,7 +32,7 @@ spans. A routed call can have server work on both the receiving node and the own
 correlating those spans with client timing and logs. See [Logical operation
 tracing](diagnostics.md#logical-operation-tracing) for the span boundaries.
 
-## Operational response
+## Operational Response
 
 1. Read `/health/ready/details` and identify the failing check.
 2. Compare the affected node's metrics and logs with its peers over the same time window. A queue rejection calls for a different response than a journal failure.

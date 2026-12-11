@@ -1,4 +1,6 @@
-# Serialization and Serializer Customization
+# Serializer Customization
+
+<!-- description: Choose how the SDK serializes cache values and keep existing values readable as application types evolve. -->
 
 Register a source-generated JSON context for each application type you plan to cache, or supply your own
 serializer. The context controls the JSON contract, including property names and converters. Consider what
@@ -16,7 +18,7 @@ Client and server packages keep **separate** serializer hosts:
   the rare values it has to serialize itself. `SquirixServer.StartAsync`
   do not expose a serializer hook on `SquirixServerOptions`.
 
-## Application value types
+## Application Value Types
 
 Create a client project and a named application type. Register a source-generated context for that type before the
 connection is opened.
@@ -65,7 +67,7 @@ internal partial class DocumentJsonContext : JsonSerializerContext
 The default serializer expects registered metadata for application types and throws `InvalidOperationException` if
 none matches. Native strings and other directly encoded scalars do not need an application context.
 
-## Remote client serializer
+## Remote Client Serializer
 
 Set `SquirixClientOptions.Serializer` when opening a session that uses a custom representation.
 Implement `ISquirixSerializer` and produce UTF-8 JSON for values that go through it.
@@ -99,7 +101,10 @@ await cache.SetAsync(
 A session without a custom serializer uses the built-in default. Selecting a serializer for one session does not
 rewrite existing entries or change the server's journal and snapshot frame formats.
 
-## What travels on the wire
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="what-travels-on-the-wire"></a>
+
+## Wire Format
 
 The SDK maps supported scalars to native wire kinds. Other values, including decimals and structured objects, use the
 JSON encoding path. With the default serializer, a typed `byte[]` is Base64 in JSON; the distributed-cache adapter sends
@@ -107,7 +112,10 @@ its bytes as an opaque binary payload. These encodings are distinct even when th
 
 See [Value encoding](api.md#value-encoding) for how the client interprets an incoming value kind.
 
-## Compatibility and version tolerance
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="compatibility-and-version-tolerance"></a>
+
+## Version Compatibility
 
 Treat a serializer change as a change to the payload contract. A stored entry can outlive the writer that produced it.
 The current source preserves JSON and opaque binary values as bytes through journal and snapshot storage. Readers must
@@ -117,13 +125,13 @@ be able to decode values already in the cache, including after recovery.
 2. If old and new processes will overlap, test each reader with values produced by the other writer.
 3. If either direction fails, migrate the entries or use a different cache name during the transition.
 
-## Thread safety
+## Thread Safety
 
 A session can use its serializer on overlapping calls. Custom implementations must be safe for that concurrency or
 serialize their own access. The default serializer is stateless. Separate sessions can use different
 implementations.
 
-## Server nodes
+## Server Nodes
 
 Server processes store the value kind and bytes. They do not need the application's DTO assemblies to handle
 ordinary cache requests. The HTTP management listener uses its own JSON context. Keep readers and writers compatible
@@ -135,7 +143,7 @@ Investigate type or schema mismatches in the client first. Export `squirix_seria
 `Squirix` meter to see serializer activity. A journal or snapshot framing failure is a storage event and requires
 the [recovery runbook](operational-runbook.md#recovery).
 
-## Further reading
+## Further Reading
 
 See the [typed SDK reference](api.md#client-sdk) for read results, the [adapter](distributed-cache.md) for opaque
 bytes, and the [snapshot reference](snapshot-format.md#value-kinds) for the stored representation.

@@ -1,4 +1,6 @@
-# Process chaos and register histories
+# Process Chaos Tests
+
+<!-- description: Run faults against replicated nodes and check whether reads and writes can be placed in a valid order. -->
 
 The process chaos suite exercises RF=3 and RF=5 with persistence, replication, automatic failover and quorum reads enabled.
 It is Jepsen-style fault testing, not a Jepsen certification or a proof of all cluster executions.
@@ -44,7 +46,10 @@ All five negative histories are rejected both directly and after JSON replay. Ea
 a completed read returning zero. Paired `BrokenMode.None` executions stop at the protecting rule and leave legal history prefixes;
 a non-vacuous normal write/read history passes. The additional recovery/apply pair covers the second `ReadIndex` bypass.
 
-## Process configuration and faults
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="process-configuration-and-faults"></a>
+
+## Configuration and Faults
 
 `tools/chaos/run.cs` starts the built host in separate Linux Docker containers. For disk and clock faults each node has a private 256 MiB ext4 filesystem,
 backed by a loop-mounted image and retained across process/container restarts. Cluster mTLS and external HTTPS use a generated
@@ -86,7 +91,7 @@ follower's unavailable diagnostics are recorded; a replacement still requires an
 This exercises a deposed leader
 resuming under load, but does not prescribe the exact instruction or lease-boundary instant at which the process pauses.
 
-## Running and reproducing
+## Running and Reproducing
 
 Use a disposable Linux runner with Docker, the .NET SDK pinned in
 [global.json](https://github.com/squirix/squirix/blob/02ceba07182faaa815dfba652e30f57bd0528cb3/global.json) , OpenSSL, e2fsprogs and passwordless `sudo`
@@ -123,7 +128,7 @@ and failed read intervals. The workflow uploads logs and TRX for passing and fai
 are not uploaded. Cleanup attempts to collect all logs, remove the containers and network, and unmount the filesystems even when one action fails.
 `run.json` records cleanup failures separately from scenario failures. Disk image files remain available after cleanup.
 
-## Nightly graceful-stop measurements
+## Nightly Graceful-Stop Measurements
 
 The performance workflow runs 30 graceful stops per configuration on the same runner with the product election timing.
 It measures RF=3 and RF=5 under a register workload in four modes. The timer control uses ordinary elections.
@@ -135,7 +140,10 @@ Each JSON sample contains election RPC start times, observed authority, converge
 The job summary reports pre-vote rounds, the winning campaign type and p50/p95 recovery. Diagnostic polling and SDK retry intervals affect these measurements.
 Absolute latency limits apply only on a configured controlled machine.
 
-## Results and acceptance status
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="results-and-acceptance-status"></a>
+
+## Acceptance Results
 
 Scheduled and manual runs execute the checker controls, the complete fault schedule on RF=3 and RF=5, and a dedicated disk-full
 write refusal and recovery test on RF=3. Scheduled runs check out `develop` and also run `leader-exit`, where a separate

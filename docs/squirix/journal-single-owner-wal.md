@@ -1,4 +1,6 @@
-# Journal single-owner WAL pipeline
+# Single-Owner WAL Pipeline
+
+<!-- description: Trace a write from the producer queue to the single thread that owns journal rotation and flush order. -->
 
 ## Status
 
@@ -30,7 +32,10 @@ During rotation, the owner first creates the next segment with a durable header.
 switch separately. The new segment becomes active only after manifest publication succeeds. An interrupted roll may
 leave a segment behind; recovery repairs an allowed torn tail and refuses nonempty frames beyond the manifest boundary.
 
-## Invariants (must hold for all journal changes)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="invariants-must-hold-for-all-journal-changes"></a>
+
+## Journal Invariants
 
 1. **Disk ownership** — Only the `squirix-journal-io` thread calls `IJournalSegmentWriter.Write`,
    `Fsync`, `Truncate`, and `OpenSegment` for the active journal segment.
@@ -60,7 +65,7 @@ leave a segment behind; recovery repairs an allowed torn tail and refuses nonemp
    recalled). A failed durable append is therefore outcome-unknown — it may replay on recovery —
    and the node requires restart after a pipeline failure before serving reads.
 
-## Allowed cross-thread mechanisms
+## Allowed Cross-Thread Mechanisms
 
 | Mechanism                      | Purpose                                                          |
 |--------------------------------|------------------------------------------------------------------|
@@ -71,7 +76,10 @@ leave a segment behind; recovery repairs an allowed torn tail and refuses nonemp
 | `_mutationGate`                | Snapshot barrier (not per-append)                                |
 | Manifest roll queue            | Async handoff of roll metadata to manifest publisher thread      |
 
-## Out of scope for the journal thread
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="out-of-scope-for-the-journal-thread"></a>
+
+## Journal Thread Boundaries
 
 - Cache eviction, entry encoding policy, and snapshot payload construction
 - Recovery replay (`JournalReadPath`, `BinaryJournalSegmentReader`)

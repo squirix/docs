@@ -1,4 +1,4 @@
-# Getting started
+# Quick Start
 
 Start a local server, write a string from a .NET client, and read it back. The loopback setup uses memory and
 plain TCP. Use it to check your integration before configuring TLS, authentication, or persistence.
@@ -14,12 +14,15 @@ Prerequisites:
 - Docker Desktop with Linux containers for the Docker examples; the client example requires Compose 2.17 or newer.
 - For the optional local TLS example, trust the development certificate with `dotnet dev-certs https --trust`.
 
-## 1. Run a development server
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="1-run-a-development-server"></a>
+
+## 1. Start Squirix Server
 
 Choose the global tool for this walkthrough. Use the Docker example to run several nodes, or build the server from
 source to try checkout changes. Leave one server running while you work in the client terminal.
 
-### NuGet global tool
+### NuGet Global Tool
 
 Install the tool and start it from a directory that has no existing Squirix settings.
 
@@ -56,7 +59,7 @@ Use the [Compose tutorial](examples/docker-client/README.md) to run three persis
 client. It shows which ports are reachable from the host and how the client container trusts the development
 certificate.
 
-### From this repository
+### From This Repository
 
 Run the host project from the product repository root with the SDK selected by its
 [global.json](https://github.com/squirix/squirix/blob/develop/global.json). Use the client project from the same
@@ -66,7 +69,10 @@ checkout for the next step.
 dotnet run --project src/squirix.server.host/Squirix.Server.Host.csproj -- run
 ```
 
-## 2. Add the client SDK
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="2-add-the-client-sdk"></a>
+
+## 2. Install Squirix SDK
 
 In a second terminal, create the console app:
 
@@ -86,7 +92,10 @@ If you built the server from source, run from the repository root and reference 
 dotnet add SquirixDemo/SquirixDemo.csproj reference src/squirix/Squirix.csproj
 ```
 
-## 3. Connect and use a typed cache
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="3-connect-and-use-a-typed-cache"></a>
+
+## 3. Use Typed Cache
 
 Use the endpoint printed at server startup. The example opens the `demo` cache, writes a string, and checks whether the key was found. Replace `SquirixDemo/Program.cs`:
 
@@ -137,7 +146,7 @@ await using var client = await SquirixClient.ConnectAsync(
 
 For expiry and renewal, see [Cache connection authentication](security/connection-authentication.md).
 
-## CLI reference
+## CLI Reference
 
 Use these commands while preparing a node or investigating startup:
 
@@ -153,7 +162,7 @@ squirix-server version
 - `doctor` checks the environment as well as options. See [the data-directory probe](storage-maintenance.md#inspect-a-startup-failure) before pointing it at an existing directory.
 - `version` reports the installed tool version.
 
-## Next steps
+## Next Steps
 
 - Run two clients against the same cache in the [shared-cache example](examples/shared-cache/README.md).
 - Integrate [Microsoft HybridCache](distributed-cache.md) or use the [RESP endpoint](resp.md).

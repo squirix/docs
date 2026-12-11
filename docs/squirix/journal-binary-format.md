@@ -1,9 +1,11 @@
-# Binary journal on-disk format
+# Binary Journal Format
+
+<!-- description: Decode the headers, frames, and operation payloads in a binary journal segment. -->
 
 Use this layout to read a `.jsqx` journal segment. Start with the fixed file header, then consume
 length-prefixed frames in order. The opcode determines how to decode each payload.
 
-## File header
+## File Header
 
 The header identifies the format before the reader considers any frame. Decode its multi-byte fields in little-endian order.
 
@@ -12,7 +14,7 @@ The header identifies the format before the reader considers any frame. Decode i
 | 0      | 4    | ASCII `SJRN` |
 | 4      | 1    | `5`          |
 
-## Frame layout (little-endian)
+## Frame Layout (Little-Endian)
 
 Read the frame length, then the encoded body and checksum. Use the declared length to find the next frame.
 
@@ -22,7 +24,7 @@ u32 frameLength      // body length only
 u32 crc32c           // CRC32C over body
 ```
 
-### Binary frame body
+### Binary Frame Body
 
 The body identifies a mutation with an opcode and the target namespace and key. Decode the remaining bytes from the opcode's format.
 
@@ -38,7 +40,7 @@ u32 payloadLen       // per opcode, see below
 [payload bytes]      // Put: binary cache-entry blob (see snapshot-format.md)
 ```
 
-## Payload by opcode
+## Payload by Opcode
 
 The current writer uses Put, Remove, and Put with eviction for ordinary cache changes. The eviction variant records the selected victim in the same checksummed frame as the put.
 
@@ -58,7 +60,7 @@ eviction policy declined the insertion. For opcodes 4, 5, and 8, decode the oper
 two `u16`-length-prefixed UTF-8 strings. Replay skips historical outcome-only and intent records and applies the
 mutation records.
 
-## Cache-entry frames
+## Cache-Entry Frames
 
 Replay a Put as the complete resulting entry. Touch, TTL removal, and update record that same post-mutation shape,
 including version, tags, and the absolute expiration in whole milliseconds. A Remove drops the key regardless of
@@ -69,7 +71,7 @@ replicated expiration, replay retains it until the leader removes it through a c
 recorded, replay removes the victim even when the incoming entry has expired. Snapshot and journal recovery use the
 same expiry model.
 
-## File format version
+## File Format Version
 
 The current header version is 5. An unsupported nonzero version under the journal magic fails recovery without
 repair or truncation. An unknown opcode fails decoding. Use the matching server version to inspect older

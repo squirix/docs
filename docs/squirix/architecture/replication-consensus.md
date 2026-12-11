@@ -1,4 +1,6 @@
-# ADR: Replication Consensus Protocol
+# Replication Consensus
+
+<!-- description: See how replica groups elect leaders, commit writes, and transfer state after a failure. -->
 
 ## Status
 
@@ -16,21 +18,24 @@ which committed state a read can observe. The decision below describes those bou
 
 ## Decision
 
-### Protocol shape
+### Protocol Shape
 
 - Custom protocol with **static membership** per replica group.
 - Safety equivalent to Raft for **leader election**, **log commit**, and **leadership change**.
 - `MaxReplicaCount = 5` (hard upper bound for RF).
 - No time-based leader lease. Authority is always majority-confirmed in the **current term**.
 
-### Persistent election state
+### Persistent Election State
 
 Each group stores durable `current_term` and at most one `voted_for` per term. A positive vote response is persisted
 before it is sent. A candidate wins only with a majority of the configured static membership; votes may come only from
 ready members whose copy is complete, or incomplete with its term, vote and log intact (see below). Readiness never
 changes the quorum denominator.
 
-### Member state and the first start of a group
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="member-state-and-the-first-start-of-a-group"></a>
+
+### Replica Group Bootstrap
 
 The group metadata file records, next to the term and the vote, the member state of the copy on that node and whether
 the owner offered it a place in the first start. The file holds two record slots, each written whole. Only a record
@@ -63,13 +68,16 @@ is refused at open and left unchanged.
   empty disk into a running group is not offered a place and stays unseeded until a leader repairs it (#1126). All members
   of a group losing their disks at once cannot be told from a new cluster, and the group starts empty.
 
-### Current-term commit before serving
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="current-term-commit-before-serving"></a>
+
+### Current-Term Commit
 
 After election, a leader appends and majority-commits a **current-term** entry (noop or real) before treating old-term
 majority replication as a new commit that may be served. This preserves Raft’s “leader completeness” / current-term
 commit rule.
 
-### Deposed leader
+### Deposed Leader
 
 A newer leader can reach a node while that node still leads in the old term. It rewrites the uncommitted tail of the
 node's log before the node steps down. The old leader still commits nothing over the rewritten entries. Every follower
@@ -81,7 +89,10 @@ Without those followers there is no majority. Two term checks back this up local
 - A copy refuses with `log-mismatch` any batch carrying an entry whose term is above the request term. A leader never
   sends one, so the copy's last log term never passes its current term.
 
-### Elected leadership behind the automatic failover switch
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="elected-leadership-behind-the-automatic-failover-switch"></a>
+
+### Automatic Leader Election
 
 Automatic failover is the `AutomaticFailoverEnabled` server option
 ([configuration](../configuration.md#automatic-failover-and-quorum-reads)). It is off by default; with it off, the
@@ -216,7 +227,10 @@ known leader of a later term within the remaining leader wait and attempt budget
 on that leader. The failed route is not refuted globally: a later call can still use it if that leader remains valid.
 A timed-out forward or an unknown commit outcome does not enter this recovery path.
 
-### Quorum reads (ReadIndex equivalent)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="quorum-reads-readindex-equivalent"></a>
+
+### Quorum Reads
 
 Quorum reads are the `QuorumReadsEnabled` server option, which validation requires together with automatic failover;
 they apply only to elected leaders. For each read of an
@@ -239,7 +253,7 @@ A conditional write that memory admission answers without a log record (add of a
 answered from the same fenced read, with the same refusals: for any group it uses the fence and refusals of a read of that group,
 so a group led statically, or with the switch off, refuses while its copy is not seeded.
 
-### Executable model (isolation)
+### Executable Model (Isolation)
 
 - Model project: `src/squirix.protocol-model` (`Squirix.ProtocolModel`) follows the solution's selected target framework and is not shipped as a product package.
 - Tests: `tests/squirix.protocol-model/squirix.protocol-model.tests` — reference the model only (not product assemblies).
@@ -250,7 +264,10 @@ so a group led statically, or with the switch off, refuses while its copy is not
 Absence of a counterexample means only that the **finite** profile bounds were clean — not a mathematical proof for
 unbounded systems.
 
-### Search bounds (full profile)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="search-bounds-full-profile"></a>
+
+### Search Bounds
 
 Documented explorer bounds for M8-01 full profile:
 
@@ -295,7 +312,10 @@ Documented explorer bounds for M8-01 full profile:
 
 Residual risk: larger RF, deeper logs, richer failure interleavings, or states beyond `MaxStates` are not explored here.
 
-### Negative explorer modes (M8-01)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="negative-explorer-modes-m8-01"></a>
+
+### Negative Explorer Modes
 
 Required broken-rule fixtures (must produce expected counterexamples):
 
@@ -315,7 +335,10 @@ found no violation in about two million states (#1170); the rule is pinned by pr
 
 Additional negative modes (local term inflation, commit-across-gap) are optional follow-ups and do not block M8-01.
 
-### Model rules and product tests
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="model-rules-and-product-tests"></a>
+
+### Model and Tests
 
 Product tests, conformance traces and a pinned model version tie the product to the model.
 
@@ -443,7 +466,10 @@ for the mutation is added later, and `not applicable` when no mutation was run.
 | 9. A higher term at the ceiling stops the repair | `ElectionSafety`, mode `repair-ceiling` | `UnseededRepairTests.StaleLeaderStepsDownBeforeRepair`, `UnseededRepairTests.HigherTermStopsRepair` | `ReplicaStateTransfers.CheckCeilingAsync`: a higher term does not supersede | yes |
 | 9. A majority answers the ceiling | `ElectionSafety`, mode `repair-ceiling` | `UnseededRepairTests.TooFewAnswersSendNothing`, `UnseededRepairTests.FiveReplicasNeedTwoAnswers` | `ReplicaTermCeiling`: one answer fewer is needed | yes |
 
-#### Negative modes on the product
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="negative-modes-on-the-product"></a>
+
+#### Negative Product Tests
 
 | Mode | Model counterexample | Product replay test | Fails when broken |
 | --- | --- | --- | --- |
@@ -453,7 +479,7 @@ for the mutation is added later, and `not applicable` when no mutation was run.
 | `repair-ceiling` | `ElectionSafety`: two leaders in one term, after a repair without the ceiling | `UnseededRepairTests.StaleLeaderStepsDownBeforeRepair` | yes |
 | `log-order` | `LeaderCompleteness`: a longer log of an older term wins a vote and the leader lacks a committed entry | `ElectionSafetyTests.PassedPreVoteStillWinsNoVote` (a real election with two voters whose vote round is refused), `ElectionSafetyTests.LongerOlderLogWinsNoVote` (the same election ending at the pre-vote), `ElectionSafetyTests.VoteComparesLastTermBeforeLength` (the vote step) | yes |
 
-#### Crash deviations
+#### Crash Deviations
 
 The model's crash points reset what a restart loses and keep term, vote, log and commit index. The product deviates in three
 places, recorded here as known deviations.
@@ -473,7 +499,10 @@ places, recorded here as known deviations.
   applied index roll back by one publish. The model has no media damage; the rollback is safe because the committed entries stay in
   the log or its snapshot and are committed again by the next leader's commit index.
 
-### Mapping the model to the implementation
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="mapping-the-model-to-the-implementation"></a>
+
+### Implementation Mapping
 
 | Model concept | Implementation |
 | --- | --- |
@@ -505,13 +534,13 @@ Forbidden dependency edges (product architecture):
 New edges require an ADR/DAG update before merge. Enforcement lives outside this document (compile-time namespace policy
 and architecture tests).
 
-### MaxReplicaCount = 5 budget
+### MaxReplicaCount = 5 Budget
 
 RF=5 is the product maximum. Fan-out (vote / append / ReadIndex), per-group in-memory state, and metrics cardinality
 must be sized for five peers on the established internal channels. Profiles RF=2..5 in the explorer confirm safety
 machinery scales across the allowed RF set; operational budgets are validated by later placement/perf milestones.
 
-### Replica-group snapshots
+### Replica-Group Snapshots
 
 The storage layer publishes CRC32C-validated snapshots through a two-slot pointer file
 (see [snapshot format](../snapshot-format.md#replica-group-snapshots)). Each snapshot contains the committed
@@ -520,7 +549,10 @@ recover from the preceding one. A snapshot reaches a follower only inside a
 [state transfer](#state-transfer), which also carries the cache entries of the group; there is no request that installs
 a snapshot alone, because it would move the applied index of a follower past data that follower does not hold.
 
-### Group log retention and compaction
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="group-log-retention-and-compaction"></a>
+
+### Group Log Compaction
 
 Every node maintains each group log it serves: the log of the group it owns (leads) and its copy of every group it
 follows. A group log lives in two files, `group.log.0` and `group.log.1`; each starts with a header that holds a
@@ -577,7 +609,7 @@ Each pass reports its outcome through `squirix_replication_log_compactions_total
 `squirix_replication_log_bytes`, `squirix_replication_log_retained_entries`, `squirix_replication_snapshot_index`,
 and the `replicaGroups` section of [readiness details](../diagnostics.md#readiness-details).
 
-### State transfer
+### State Transfer
 
 A follower that cannot be caught up from the log of the leader is repaired by a state transfer: the leader sends the
 snapshot of the group and every cache entry of the group at its applied index, and the follower then catches up from
@@ -646,7 +678,7 @@ the log above that index.
 Each attempt is logged when it starts and ends on the leader and on the follower, and counted by
 `squirix_replication_state_transfers_total`; see [diagnostics](../diagnostics.md#state-transfer-metrics-and-events).
 
-### Replicated mutation effects
+### Replicated Mutation Effects
 
 The leader decides every replicated mutation once, at prepare time, from one read of the key and one reading of its
 clock. The record carries the decision: the compact boolean outcome, the
@@ -811,7 +843,7 @@ the topology identity; copying older election data into a live deployment can in
 The executable model and product tests cover bounded behaviors and fault histories. Use their stated limits when assessing
 a guarantee. A passing workload does not establish behavior for configurations or histories it never exercised.
 
-## Alternatives considered
+## Alternatives Considered
 
 | Option                                 | Rejected because                                  |
 |----------------------------------------|---------------------------------------------------|
@@ -820,7 +852,7 @@ a guarantee. A passing workload does not establish behavior for configurations o
 | Embed model inside `Squirix.Server`    | Shared-bug risk; ambiguous isolation              |
 | Unbounded model checking as merge gate | Non-terminating; residual risk must stay explicit |
 
-## Capacity eviction
+## Capacity Eviction
 
 The internal default is unbounded LRU. A finite test configuration limits the number of resident keys in one named
 cache for each original owner. All copies of a key count once toward that owner's limit. Expired entries count until

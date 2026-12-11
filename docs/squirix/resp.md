@@ -1,4 +1,4 @@
-# RESP cache endpoint
+# RESP Cache Endpoint
 
 Use the RESP listener to connect a Redis client for supported single-key cache operations. Check the command
 list and listener settings before pointing an application at it.
@@ -10,7 +10,7 @@ In a replicated cluster, write replies follow the Squirix replication commit pol
 If the server cannot establish whether a write took effect, it returns `ERR commit outcome unknown`.
 Check the current cache state before deciding whether to repeat the write.
 
-## Configure the listener
+## Configure the Listener
 
 Squirix presents a standalone RESP endpoint to Redis clients and routes supported commands internally. In the server
 file configure `Squirix:Resp`:
@@ -51,7 +51,7 @@ await using var server = await SquirixServer.StartAsync(options);
 Console.WriteLine(server.RespUri);
 ```
 
-## Connect a client
+## Connect a Client
 
 On the default loopback listener, run `redis-cli -h 127.0.0.1 -p 6379 PING` and expect `PONG`.
 If you start the host with `--tls`, use the server certificate trust chain and a host name its certificate covers:
@@ -82,7 +82,7 @@ var cache = connection.GetDatabase(0);
 
 See [External JWT signing keys](security/jwt-signing-keys.md) for the host settings.
 
-## Commands and data
+## Commands and Data
 
 A connection starts with RESP2. Use `HELLO 3` to negotiate RESP3. Pipelined replies preserve request order on one
 connection; separate connections can run concurrently.

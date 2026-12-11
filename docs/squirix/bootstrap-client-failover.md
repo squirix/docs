@@ -1,16 +1,21 @@
-# Bootstrap client failover
+# Bootstrap Client Failover
+
+<!-- description: Configure multiple entry points so a client can reconnect when its current node is unavailable. -->
 
 Give a client more than one bootstrap endpoint if a single node should not be its only route into the cluster.
 Use addresses for the same deployment. Moving to another endpoint may restore connectivity. It cannot tell the
 client whether an earlier write committed.
 
-## What bootstrap endpoints are
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="what-bootstrap-endpoints-are"></a>
+
+## Bootstrap Endpoints
 
 Use `SquirixClientOptions.Endpoints` to give a client multiple routes into one deployment. A node or TLS
 pass-through endpoint must be able to reach the same owners. Key placement belongs to the cluster. A list of
 independent shards does not form a cluster.
 
-## Connect semantics
+## Connect Semantics
 
 The SDK tries addresses in configuration order. It needs one reachable address, then probes remaining addresses before returning.
 
@@ -26,7 +31,10 @@ Warm-up checks TCP reachability. It does not establish cache readiness or leader
 authentication. A subsequent physical connection calls `BearerTokenProvider` during authentication. See [Connection
 authentication](security/connection-authentication.md).
 
-## Per-operation failover (v0.1 exported client)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="per-operation-failover-v01-exported-client"></a>
+
+## Per-Operation Failover
 
 Each exported `ICache<T>` operation maps to one binary cache operation. The SDK can retry that request on the same
 bootstrap endpoint or send it to another endpoint.
@@ -49,7 +57,7 @@ mutation took effect. A replica-group retry retains its operation identifier acr
 See [API reference](api.md#wire-contract) for replay rules and [Consistency](consistency.md#when-a-write-response-is-lost)
 for how to handle an unknown outcome.
 
-## Operation deadline
+## Operation Deadline
 
 One 15-second deadline spans retry, failover, and forwarding. Ordinarily the SDK has up to three attempts of at most
 three seconds on one endpoint. Additional endpoints do not extend the budget. The remaining timeout follows the request
@@ -70,7 +78,10 @@ The public client tests cover a reachable endpoint with an unavailable standby, 
 and an operation whose endpoints hang. Forwarding tests check that the owner receives no more time than the entry
 node has left.
 
-## What this is not
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="what-this-is-not"></a>
+
+## Failover Limits
 
 A client can switch which node it talks to. The server determines key ownership and changes leaders. Configure
 [automatic failover](clustering.md#automatic-failover) when a group must replace a failed leader.

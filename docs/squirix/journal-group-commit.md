@@ -1,4 +1,6 @@
-# Journal group commit
+# Journal Group Commit
+
+<!-- description: See how a single disk flush can cover several writes and when those writes are acknowledged. -->
 
 Several writes can share one disk flush. On a node that uses its local journal for durability, each mutation
 waits until that flush covers its record. The node then applies the change and acknowledges it.
@@ -16,7 +18,7 @@ The first threshold reached submits the flush. It covers all records waiting at 
 than the threshold. An explicit zero keeps the batching delay at zero and allows simultaneous writes already pending
 to share a flush. Omitting the setting uses 2 ms. See [Journal configuration](configuration.md#journal).
 
-## Durability guarantee
+## Durability Guarantee
 
 For a mutation that depends on the local journal, the server appends the record, waits for the flush that covers it,
 then applies the mutation in memory. A reader sees the new state only after that flush. A flush failure prevents the
@@ -25,7 +27,10 @@ normal memory apply.
 The client may stop waiting after the append while the server continues. Losing the response does not establish that
 the mutation failed. See [Consistency](consistency.md#when-a-write-response-is-lost) for how to handle that outcome.
 
-## Scope and failure behaviour
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="scope-and-failure-behaviour"></a>
+
+## Scope and Failures
 
 **Replicated writes.** A group log provides the durability point. A committed write does not wait for the local
 cache journal again on each apply. Group log maintenance waits for the local journal before recording the applied
@@ -37,7 +42,10 @@ boundary and compacting the group log.
 operation awaiting completion can have an unknown outcome. Use the [lost-response
 guidance](consistency.md#when-a-write-response-is-lost) before sending another mutation.
 
-## Tuning guide (operator / integrator)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="tuning-guide-operator--integrator"></a>
+
+## Tuning Guide
 
 Start with the default 2 ms and 32 records. Measure p99 commit latency at the same offered load and key distribution
 for each setting. A single isolated write can wait the whole window; different keys can share a flush more readily
@@ -51,7 +59,10 @@ Windows with a high-resolution timer can flush partial batches at millisecond gr
 waits up to its system timer tick. Linux and macOS use monotonic millisecond waits. Squirix does not change the
 process-wide timer resolution. A full batch can flush before the timer fires.
 
-### Development benchmarks vs production tuning
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="development-benchmarks-vs-production-tuning"></a>
+
+### Benchmarks and Tuning
 
 A small nonzero wait in a benchmark can exercise the code path without representing a production target. Set
 production limits from the latency and throughput you observe on your storage and workload. See the [journal event

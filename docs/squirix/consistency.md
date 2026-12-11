@@ -1,5 +1,7 @@
 # Consistency
 
+<!-- description: Compare when writes become visible, when they are acknowledged, and what survives a node failure. -->
+
 A single-key write executes on the node that owns the key, or on the leader of its replica group. The deployment mode
 determines when that node can acknowledge the write and whether another node can continue serving the key after a failure.
 
@@ -19,7 +21,10 @@ The SDK sends a separate request for each value, entry, or expiration read. This
 write ask the owner for current state. Memory pressure may reject a growing mutation before persistence. A journal at its
 disk quota can reject a durable append with `JOURNAL_DISK_QUOTA`.
 
-## When a write response is lost
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="when-a-write-response-is-lost"></a>
+
+## Lost Write Responses
 
 Consider a write that the server applies just before the connection drops. The client did not receive a success response,
 but the value may already have changed. `CommitOutcomeUnknownException` reports that uncertainty. A later read shows the
@@ -39,7 +44,7 @@ unconfirmed result. See [automatic failover and quorum reads](configuration.md#a
 These are the consistency tradeoffs behind the CAP and PACELC labels. The behavior of an individual request still
 depends on replica factor, persistence, and the read and failover settings.
 
-## Non-goals
+## Non-Goals
 
 The public cache API provides single-key operations. It does not offer transactions across owners or automatic
 rebalancing for the configured static topology. The [process chaos tests](testing/process-chaos.md) check register
