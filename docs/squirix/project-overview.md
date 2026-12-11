@@ -16,6 +16,8 @@ Distributed cache for **.NET 10 and .NET 11**. Apps use the `Squirix` client SDK
 cache state, routing, durability, and ops endpoints.
 Replica groups favor consistency over availability (CP in CAP, PC/EC in PACELC); see [consistency](consistency.md#cap-and-pacelc).
 
+[Why Squirix?](architecture/why-squirix.md) shows how the cache behaves during a network split, leader crash, and retry.
+
 [Website](https://squirix.io/) · [Getting started](https://squirix.io/docs/getting-started/) · [Blog](https://squirix.io/blog/)
 
 [Release notes](https://github.com/squirix/squirix/releases)
