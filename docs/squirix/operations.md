@@ -56,10 +56,9 @@ Use the [upgrade runbook](operational-runbook.md#upgrade) to check compatibility
 reopening traffic. Keep a stopped backup associated with the exact settings, package version, and serializer used to
 write it.
 
-## Contributing and Feedback
+## Report a Problem
 
-Send a minimal reproduction and deployment details through [GitHub
-Issues](https://github.com/squirix/squirix/issues). See [Contributing](contributing.md) for where to make a change.
+See [how to report a problem](contributing.md) for the deployment details to include in a report.
 
 ## Naming Conventions
 

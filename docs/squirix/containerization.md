@@ -71,6 +71,9 @@ docker compose -f docker/docker-compose.release.yml build
 The following examples are local exercises. They use public development signing material. Use your own trusted TLS,
 JWT, and peer certificates before exposing an installation beyond local development.
 
+For Squirix 0.3, both three-node profiles load the same genesis manifest and start a dynamic RF3 cluster. Use fresh volumes.
+Keep data volumes from 0.2 with their original deployment. See [dynamic cluster setup](architecture/dynamic-cluster.md) for node admission and failover.
+
 Start the three-node source profile:
 
 ```bash
@@ -110,9 +113,9 @@ Use [the container client walkthrough](examples/docker-client/README.md) to veri
 
 ## Replica Factors
 
-An RF=1 container owns its keys without another copy. RF=2 is a synchronous mirror: both members are needed for writes
-and neither is elected to replace the other. The three-node RF=3 exercise enables [automatic failover](clustering.md#automatic-failover);
-a reachable majority is required. Process startup alone does not confirm that the group is ready.
+A standalone container owns its keys without another copy. A Squirix 0.3 cluster requires RF3, RF4 or RF5.
+The three-node exercise enables [automatic failover](architecture/dynamic-cluster.md) and requires a reachable majority.
+Check management readiness after starting the containers.
 
 ## HTTPS in Containers
 

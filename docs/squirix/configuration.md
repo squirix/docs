@@ -4,6 +4,9 @@ Start with the settings file the node actually loads. A change in the wrong file
 combination can stop startup. Check [file discovery](#file-discovery), then look up a setting together with its
 default and the modes where it applies.
 
+Squirix 0.3 uses a shared genesis manifest to bootstrap initial voters and seed addresses to admit new nodes.
+See [dynamic cluster setup](architecture/dynamic-cluster.md) for the settings and a fresh-volume walkthrough.
+
 ## File Discovery
 
 The SDK and host look for `appsettings.json` in the working directory, then `AppContext.BaseDirectory`. Use
@@ -616,14 +619,9 @@ Scrape the management endpoint. Remote clients need a valid JWT; processes on lo
 when JWT is configured. There is no option to require JWT for loopback scrapes or expose identifying cache and
 exception labels over HTTP. See [Diagnostics](diagnostics.md#metrics-route) for the full access model.
 
-## In-Process Test Hosts
-
-For repository tests, see [Test host authentication](testing/in-process-authentication.md).
-
 ## Environment Variables
 
-Deployment, Docker, and standalone hosts load security settings from the process environment. These variables map to
-the same auth pipeline used by in-process overrides. Docker images set
+The server loads security settings from the process environment. Docker images set
 `SQUIRIX_TLS_CERTIFICATE_PATH` for the bundled development PFX; see [containerization.md](containerization.md#https-in-containers).
 
 | Variable                                             | Purpose                                                                                                                                                                                                            |

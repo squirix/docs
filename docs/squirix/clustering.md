@@ -4,6 +4,9 @@ Choose a replica factor based on which failures the deployment must tolerate. A 
 to one owner. Replication gives the owner a group that can retain its writes. Whether those keys stay available
 through a failure depends on the group size and failover settings.
 
+For Squirix 0.3, see [dynamic cluster setup](architecture/dynamic-cluster.md) for Redis-compatible slot routing,
+node admission, and automatic failover. The static topology described below applies to the 0.2 deployment.
+
 ## Static Topology
 
 Every node builds its ring from the configured cluster ID, virtual-node count, and peer identities. The ring maps keys

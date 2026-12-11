@@ -203,6 +203,13 @@ documents compatibility. Back up every node before replacing packages.
 
 After startup, verify health on the management listener and required JWT behavior on remote cache and diagnostics connections. Reopen traffic after the checks pass.
 
+### Move to a 0.3 dynamic deployment
+
+Bootstrap the Squirix 0.3 deployment on fresh volumes. Preserve the 0.2 binaries and volumes so the original deployment can
+be brought back with its original data. Confirm that clients connect and can write and read through both configured
+protocols before switching traffic. Follow the [0.3 breaking changes](release-notes/v0.3.0.md) and
+[single-slot failover procedure](architecture/dynamic-cluster.md#verify-catch-up-promotion-and-failover).
+
 ## Escalation Checklist
 
 Attach the node and package versions, OS and runtime, serializer, node ID, peer list, and relevant [effective settings](configuration.md).

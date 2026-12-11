@@ -65,14 +65,9 @@ Start with [setup](getting-started.md), then look up the [client API](api.md) or
 Choose [clustering](clustering.md) and [persistence](persistence.md) according to the failures the deployment must tolerate.
 Keep the [operational runbook](operational-runbook.md) available for incidents.
 
-## Contributing
+## Report a Problem
 
-Use [Contributing](contributing.md) to reproduce a problem or propose a change. For a report, include the version, deployment mode, and result you observed.
-
-## SAST Tools
-
-[PVS-Studio](https://pvs-studio.com/pvs-studio/?utm_source=website&utm_medium=github&utm_campaign=open_source) -
-static code analyzer for Enterprise (C, C++, C#, Go, and Java) and Web (JS and TS) development.
+See [how to report a problem](contributing.md) for the information to include.
 
 ## License
 
