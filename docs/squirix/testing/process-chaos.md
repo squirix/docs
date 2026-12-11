@@ -206,7 +206,8 @@ write throughput. The Native and RESP recovery reports measure the first externa
 from the SIGKILL request.
 
 The separate routing benchmark archives `routing-comparison.json` with paired Native and RESP steady-state results for uniform and tagged keys.
-It checks the pinned 0.2 baseline, candidate revision, workload patch, runtime, benchmark settings and sample counts before producing the report.
+It compares static and dynamic RF3 on the same commit with quorum reads and durability enabled in both modes. The report checks the revision,
+routing modes, runtime, benchmark settings and sample counts.
 The one-slot handoff measurements describe the candidate and its recovery phases.
 
 The Linux process-chaos image also runs the RF3 and RF5 dynamic handoff and election cases with separate server processes and private volumes.
