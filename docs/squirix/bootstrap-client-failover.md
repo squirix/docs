@@ -15,6 +15,15 @@ Use `SquirixClientOptions.Endpoints` to give a client multiple routes into one d
 pass-through endpoint must be able to reach the same owners. Key placement belongs to the cluster. A list of
 independent shards does not form a cluster.
 
+## Direct routing in a dynamic cluster
+
+In Squirix 0.3 preview, set `SquirixClientOptions.ClusterRoutingEnabled` to `true` and provide reachable native HTTPS
+seed URLs. The SDK discovers the slot map and sends supported single-key operations to the advertised leader.
+The receiving node checks the group, slot epoch, and Raft term. An explicit redirect can refresh the route and permit
+one retry with the same operation ID. A write whose transport outcome is ambiguous is reported to the caller without replay.
+
+Redis hash tags select the slot. The cache name still scopes the stored key. See [dynamic cluster setup](architecture/dynamic-cluster.md).
+
 ## Connect Semantics
 
 The SDK tries addresses in configuration order. It needs one reachable address, then probes remaining addresses before returning.

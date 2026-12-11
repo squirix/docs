@@ -12,8 +12,9 @@ Check the current cache state before deciding whether to repeat the write.
 
 ## Configure the Listener
 
-Squirix presents a standalone RESP endpoint to Redis clients and routes supported commands internally. In the server
-file configure `Squirix:Resp`:
+In a static deployment, Squirix presents a standalone RESP endpoint to Redis clients and routes supported commands
+internally. For the 0.3 preview, see [Redis Cluster clients](#redis-cluster-clients). In the server file configure
+`Squirix:Resp`:
 
 ```json
 {
@@ -82,6 +83,19 @@ var cache = connection.GetDatabase(0);
 
 See [External JWT signing keys](security/jwt-signing-keys.md) for the host settings.
 
+## Redis Cluster clients
+
+For a [dynamic cluster](architecture/dynamic-cluster.md) in Squirix 0.3 preview, configure a cluster-aware Redis
+client with the advertised TLS RESP addresses as seeds. `CLUSTER SLOTS` and `CLUSTER SHARDS` report serving primaries.
+`CLUSTER KEYSLOT key` returns a slot from 0 to 16,383 and accepts arbitrary key bytes. A nonempty tag between the
+first opening brace and its next closing brace selects the bytes to hash. An empty or unmatched tag selects the whole key.
+
+Update the cached slot owner on `MOVED`. During a split, use `ASK` for one redirected command without changing the
+cached slot owner. Send `ASKING` immediately before that command on the same connection. The next command consumes
+it, including in a pipeline. A frozen interval or an atomic deletion spanning two owners returns `TRYAGAIN`.
+Bound retries of explicit refusals by the request deadline. If the connection closes after sending a write, reconcile
+its outcome before retrying.
+
 ## Commands and Data
 
 A connection starts with RESP2. Use `HELLO 3` to negotiate RESP3. Pipelined replies preserve request order on one
@@ -103,8 +117,9 @@ A request can have up to eight arguments, 1 MiB per bulk string, and 1 MiB plus 
 64 connections and closes one when the next request takes more than two minutes to arrive. Normal cache admission
 and mutation limits still apply.
 
-Hash commands, multi-key commands, additional expiry conditions, Redis Cluster, scripting, and Pub/Sub are outside the
-supported command set. `UNLINK` uses the same single-key removal as `DEL`.
+The 0.2 listener supports single-key cache operations. `UNLINK` uses the same single-key removal as `DEL`.
+For discovery and redirects in 0.3 preview, see [Redis Cluster clients](#redis-cluster-clients).
+Hash commands, additional expiry conditions, scripting, and Pub/Sub are outside the supported command set.
 
 ## Docker
 

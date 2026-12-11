@@ -8,6 +8,13 @@ This record specifies the replica-group protocol and its verification boundaries
 [Clustering and routing](../clustering.md) for operator decisions. Use this article when you need to reason about
 an election, commit, recovery, or transfer step.
 
+## Dynamic deployments in 0.3
+
+The [dynamic topology](dynamic-cluster.md) stores membership, group readiness, and slot ownership in a separately
+replicated catalog. Data groups keep their own logs and quorum authority. A joining copy catches up as a learner
+before it can vote. A joint configuration requires a majority of each voter set before the final configuration
+can commit with its new majority. Each data group still needs its own quorum to acknowledge writes or serve reads.
+
 ## Context
 
 A replica group gives one owner range an ordered mutation history. When a node stops or loses its directory, surviving

@@ -4,6 +4,9 @@ Start with the settings file the node actually loads. A change in the wrong file
 combination can stop startup. Check [file discovery](#file-discovery), then look up a setting together with its
 default and the modes where it applies.
 
+Squirix 0.3 preview uses a shared genesis manifest to bootstrap initial voters and seed addresses to admit new nodes.
+See [dynamic cluster setup](architecture/dynamic-cluster.md) for the settings and a fresh-volume walkthrough.
+
 ## File Discovery
 
 The SDK and host look for `appsettings.json` in the working directory, then `AppContext.BaseDirectory`. Use

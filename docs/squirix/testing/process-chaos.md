@@ -128,6 +128,111 @@ and failed read intervals. The workflow uploads logs and TRX for passing and fai
 are not uploaded. Cleanup attempts to collect all logs, remove the containers and network, and unmount the filesystems even when one action fails.
 `run.json` records cleanup failures separately from scenario failures. Disk image files remain available after cleanup.
 
+## Dynamic cluster correctness runs in 0.3
+
+The Squirix 0.3 preview workflows exercise the [dynamic topology](../architecture/dynamic-cluster.md).
+
+Pull request smoke runs launch separate dynamic host processes with private volumes and peer mTLS. They identify serving leaders from the native topology,
+stop the observed process abruptly and verify the SDK can continue using the cluster. The RF3 and RF5 handoff scenarios keep separate clients reading and writing
+a moving and a stationary key. They record acknowledgements, save the history before stopping all members and restart from the same disks without seeds.
+The same clients read both keys and successfully write new values after restart.
+
+Before the process jobs, `checker-controls` runs the parallel handoff and election model, routing policy checks and local server trace conformance.
+The nightly `dynamic-cluster-correctness` job exercises hosted catalog snapshot installation, slot handoff and Native and RESP routing on that tested
+revision. The `dynamic-cluster-correctness-attempt-*` artifact contains `revision.json`, the test logs and TRX reports.
+The `dynamic-histories/` directory in the artifact contains the histories before and after the full restart for each replication width. The matching
+`*.fault.json` records the source and target group IDs, ownership epochs, voter set, victim and promoted terms, and fault timestamps. The nightly runs
+the same checker again on each saved history without starting any servers. The history scenario stops the currently advertised target leader.
+The fault record states whether the victim was the joining node. The disk and clock cases require the joining node to lead its new group.
+Use the saved-history command above with the RF3 or RF5 artifact to repeat its verdict locally.
+The Windows correctness, Windows handoff performance, and Linux process-chaos jobs validate their inputs before producing `handoff-evidence.json`.
+This index names the tested revision, platform, diagnostic slot, batch phases, Native and RESP timing files and operation histories.
+The Native and RESP history and timing cases cap rebalancing at their one moving slot on every node.
+The matching `*.restart.json` records when all processes stopped, restarted without seeds and served the last acknowledged values at the recorded
+ownership epochs. Check the offline replay TRX separately for the history verdict.
+
+The matching `*.batches.json` groups the source freeze, sealed image and catalog activation or abort by slot, claim and attempt.
+The sealed image records the number of stored keys and encoded bytes, including retained outcomes. The stall measures the interval
+from the observed applied freeze to the committed catalog activation on processes sharing one monotonic clock. The report lists
+the p99 and the slowest completed batch. Attempts with missing boundaries remain in the report with an empty stall value.
+
+The nightly also repeats the RF5 metadata-quorum-loss scenario with a recorded seed. Supply the same workflow dispatch seed to choose the same victim pair.
+Compare `quorumLossSeed` in `revision.json` and the actual victim list in `dynamic-quorum-loss-rotation.trx`.
+
+The RF3 large-transfer case moves 66 MiB of acknowledged payloads in one slot. It verifies all values and their remaining TTL
+before and after physically stopping the destination leader. The Windows job publishes `dynamic-large-transfer.trx`, and the Linux job publishes
+`dynamic-linux-large-transfer.trx`. Both record the ownership epoch, victim, replacement and recovery time in `rf3-large-transfer.json`.
+
+The Windows and Linux dynamic jobs also replace an RF3 metadata voter and confirm new admissions before and after the surviving quorum's
+seedless restart. The `rf3-metadata-replacement.json` artifact records the committed operation ID, replaced voter, replacement and the observed
+leader at each admission.
+The hosted suite also checks the joint configuration before finalization. Separate old and new majorities cannot elect a leader or advance the WAL.
+Restoring the link between the two common voters lets the cluster finish the replacement. A second case repeats those checks after every host restarts seedless
+with the joint configuration preserved in the WALs and a compacted metadata snapshot.
+A separate hosted outage test disables metadata ballots and appends while a data leader stops. Another data leader commits a new value at a higher term,
+and the handoff interval stays fenced until metadata recovers.
+
+The Windows hosted checks partition the TCP peer links of live RF3 and RF5 voters. They verify that the isolated former leader and voters without quorum
+refuse direct Native and RESP reads and writes. The majority acknowledges a conflicting write in a higher term, and both protocols return the majority's
+value after the links reconnect.
+The same hosted job rebuilds a destination voter on fresh storage after a handoff, election and WAL compaction. It verifies 66 MiB of active entries,
+exact expiries and a retained conditional-write outcome after the group snapshot and bounded entry transfer finish.
+An independently admitted learner also installs 66 MiB from a compacted group, then verifies the same entries after its promotion and seedless restart.
+A staged 66 MiB handoff also resumes after the first target chunk commits and the target leader stops. The test withdraws the former leader's volume,
+verifies the surviving staged prefix before activation, and returns the former voter with empty storage.
+Two whole-cluster restart cases retain the frozen interval and its catalog claim across seedless recovery. One restarts before the decision and one after
+it. Both resume the same transfer, advance the epoch once and preserve the acknowledged value.
+Another hosted case delays two successful peer replies until the source and target groups have elected new leaders and completed the transfer.
+The old host still refuses writes when the replies arrive, and the destination retains its acknowledged data.
+Two additional hosted cases stage the exact target image before a metadata election and race its decision against an abort.
+Each run gives one command priority and delivers the delayed command after the winner commits. The single decision survives a seedless restart.
+The commit promotes the target, while the abort releases the source and leaves a resized attempt immune to the original proof.
+A separate hosted case holds a client operation at an uncommitted source index. The next leader fills that same index with its current-term no-op,
+and the handoff freezes and moves the slot. The displaced client receives no success, the target initially reports its key absent and a new create succeeds.
+
+Enable the `full_balance` input on a manual **Process Chaos and Checker Controls** dispatch to run the separate RF3 and RF5 Linux balance matrix.
+It checks all 16,384 slots and reads values acknowledged before the join. The four RF3 groups each receive 4,096 slots. The six RF5 groups receive 2,730 or 2,731 slots each.
+The check allows 150 minutes for the full map and fails after five minutes without a newly moved slot. It verifies the distinct voters of every final group.
+Each `dynamic-cluster-balance-rf*-attempt-*` artifact includes the tested revision, TRX with progress observations and the final `rf*-whole-balance.json`.
+
+The dynamic correctness job also collects RF3 and RF5 TLS RESP3 samples in `*-replicas-resp-handoff.json`. The same Redis client reads and
+writes a moving and a stationary key with zero workload delay while the extra node joins. After handoff it observes automatic recovery following
+the abrupt loss of the moving key's elected leader. The performance workflow repeats these cases and uploads them with the native
+histories in `slot-handoff-performance-attempt-*`. Each result includes
+steady GET/SET latency and throughput, the join samples, physical point requests, redirects, ASK replies, cache commands consuming ASKING, forwards and the time to the first
+successful read after the leader exits. The `native-handoff.trx` and matching `*.timing.json` reports use independent client history timestamps to measure
+successful reads and writes before join, during join, after cutover and after recovery. They report per-key p50, p95 and p99 alongside acknowledged
+write throughput. The Native and RESP recovery reports measure the first externally observed higher-term route and the first successful client read
+from the SIGKILL request.
+
+The separate routing benchmark archives `routing-comparison.json` with paired Native and RESP steady-state results for uniform and tagged keys.
+It checks the pinned 0.2 baseline, candidate revision, workload patch, runtime, benchmark settings and sample counts before producing the report.
+The one-slot handoff measurements describe the candidate and its recovery phases.
+
+The Linux process-chaos image also runs the RF3 and RF5 dynamic handoff and election cases with separate server processes and private volumes.
+Its `dynamic-handoff/` evidence contains Native histories before and after a disk-preserving seedless restart, RESP measurements
+after the target leader exits and one offline replay result per Native history. The rotating partition and disk scenarios use
+their listed static layouts.
+The election evidence records the joining node elected in its new group and the acknowledged value retained after the joining node is killed.
+In the existing group, the joining node wins after the incumbent exits and older original peers return. The test then stops the elected joiner and
+checks its acknowledged overwrite through the next leader. The evidence records all three terms and the timing of the last recovery.
+For each width, `rf*-clock-expiry.json` records a four-minute wall-clock step limited to the joined leader after slot activation.
+The original deadline is still in the future on the unadjusted clock when the client observes the miss. After that leader receives SIGKILL,
+the higher-term successor retains the expiration and serves a same-slot control value and a newly acknowledged create.
+The `rf*-active-disk-loss.json` schedules stop the joined leader, remove its active group directory from the configured storage path and record
+the newer leader. That leader reads the old confirmed value and acknowledges an overwrite with the old WAL out of reach. The original node
+restarts from its remaining state without a seed and restores the local group from the live quorum.
+The conflicting-genesis process case verifies refusal of a changed peer address on an existing volume. It checks that the durable genesis bytes
+stay identical and a seedless restart restores the voter set, slot epoch and previously acknowledged value.
+
+The explicit Linux `DynamicPartitionProcessTests` case requires a disposable container already configured with its own network administration
+capability. It first isolates the joined primary's peer sockets while the old process and its client endpoints stay reachable. An original voter
+wins a higher term and acknowledges a new value. A second loopback fault separates all peers. Direct Native and RESP reads and writes fail at each
+voter. Healing preserves both confirmed values and the original epoch. Both protocols still report the attempted fresh key absent.
+The Linux nightly uses the same probes with unprivileged TCP relays on the private peer addresses. It resets existing connections and rejects new
+ones at each fault boundary. The relay passes the original mTLS streams through and leaves Native and RESP client listeners reachable.
+The `rf*-admitted-peer-partition.json` summaries record the fault mechanism, both terms, the number of voters probed and the recovered authority.
+
 ## Nightly Graceful-Stop Measurements
 
 The performance workflow runs 30 graceful stops per configuration on the same runner with the product election timing.
