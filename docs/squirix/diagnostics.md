@@ -1,10 +1,12 @@
 # Diagnostics and Health
 
+<!-- description: Use readiness responses, metrics, and traces to find out why a node cannot serve a request. -->
+
 If a process is running but a request fails, check readiness before investigating request latency or application
 code. Use this reference to interpret health responses, metrics, and traces. See
 [Observability](observability.md) for an overview of the signals.
 
-## Health routes
+## Health Routes
 
 Read these endpoints from the HTTP or HTTPS management listener. Use the URL reported by the server.
 
@@ -18,7 +20,7 @@ Read these endpoints from the HTTP or HTTPS management listener. Use the URL rep
 The detail endpoint has its own access check. See [Security](#security) and use the [runbook](operational-runbook.md#diagnostics)
 when a probe fails.
 
-## Readiness details
+## Readiness Details
 
 `GET /health/ready/details` returns a JSON payload with:
 
@@ -111,7 +113,7 @@ Access control matches `/metrics`: loopback clients may scrape anonymously; remo
 a valid JWT bearer token accepted by the server. A remote unauthenticated request receives `401`, including when JWT
 authentication is not configured. `/health`, `/health/live`, and `/health/ready` stay anonymous for probes.
 
-## Logical operation tracing
+## Logical Operation Tracing
 
 Use the `Squirix` activity source to correlate logical cache calls. An activity name such as `squirix.cache.get` or
 `squirix.cache.try_add` identifies the operation. The tracing decorator wraps validation, so a rejected invalid request
@@ -120,7 +122,7 @@ can still produce a span. Trace data does not change cancellation or write behav
 The operation and result tags are intended for bounded grouping. Do not infer that a trace contains the application value
 or the exact key. Follow the transport and owner spans to see where a routed request spent its time.
 
-## Metrics ownership
+## Metrics Ownership
 
 Generic logical cache operation metrics (`squirix_ops_total`, `squirix_op_latency_seconds`) are recorded by
 `MetricsCacheDecorator<T>`. Operation names and result categories use shared server classifiers (`CacheOperationNames`,
@@ -183,7 +185,10 @@ still commit. On a replicated deployment, a raw binary client can retry the iden
 mutation creates a new identifier, and `COMMIT_OUTCOME_UNKNOWN` is not automatically retried or failed over.
 Reconcile the outcome with application state before deciding whether to issue another mutation; do not blindly repeat it.
 
-### State transfer metrics and events
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="state-transfer-metrics-and-events"></a>
+
+### State Transfer Telemetry
 
 The leader counts every state transfer it attempts, and every capture it declines, in
 `squirix_replication_state_transfers_total` (labels `node`, `group`, `outcome`, `reason`). `outcome` is `transferred`,
@@ -234,7 +239,7 @@ recovery/trusted replay, and internal data-structure correctness, but it is not 
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="metrics-route"></a>
 
-## Metrics route
+## Metrics Route
 
 Serve Prometheus metrics from the management listener by enabling collection and the exporter separately. Use
 `squirix-server run --metrics` plus [Prometheus settings](configuration.md#prometheus-metrics-squirixsettingsjson).
@@ -246,7 +251,10 @@ match the management listener, and that remote requests present a valid bearer t
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="metrics-loopback-trust"></a>
 
-### Loopback trust and multi-tenant hosts
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="loopback-trust-and-multi-tenant-hosts"></a>
+
+### Loopback and Tenancy
 
 A process on the same host can scrape a loopback management address without credentials. This can expose operational
 state to another local tenant. Use that profile only when local processes are trusted.
@@ -258,7 +266,7 @@ bind address changes reachability but does not give different loopback processes
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="scrape-privacy-model"></a>
 
-### Scrape privacy model
+### Scrape Privacy Model
 
 The HTTP scrape aggregates away `cache` and `exception_type`. It retains bounded dimensions such as operation and
 result. The HTTP profile is fixed. Use the local meter through an appropriate exporter for the richer instrument

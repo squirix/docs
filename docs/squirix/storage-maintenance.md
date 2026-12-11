@@ -1,10 +1,12 @@
-# Storage maintenance
+# Storage Maintenance
+
+<!-- description: Inspect a persistent node that fails to start and choose a recovery procedure before changing its files. -->
 
 If a persistent node fails to start, capture its startup error and run configuration diagnostics with the same
 settings. The node handles snapshots and journal retention online. Choose a recovery procedure before changing
 files in the data directory.
 
-## Automatic journal retention
+## Automatic Journal Retention
 
 First establish whether disk usage comes from the journal tail, snapshots, or replica logs. The local journal quota
 applies to retained journal segments. After publication, retention can remove the segments covered by the new replay
@@ -14,7 +16,10 @@ If `/health/ready/details` reports `retentionCleanup`, check the error and files
 recovery. See [Journal disk quota](operational-runbook.md#journal-disk-quota) for the admission symptoms and
 [Persistence](persistence.md#journal-retention) for the cleanup order.
 
-## Inspect a startup failure
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="inspect-a-startup-failure"></a>
+
+## Diagnose Startup Failures
 
 1. Save the startup error, logs, package version, and effective settings.
 2. Stop the process and copy the complete directory. Preserve the original. Keep an RF>1 copy isolated from the live group.
@@ -31,7 +36,7 @@ returns success.
 
 Neither command reads every journal frame or snapshot record. A passing result confirms the checks it ran, not an end-to-end recovery.
 
-## Recovery boundaries
+## Recovery Boundaries
 
 Use the [RF=1 restore procedure](operational-runbook.md#restore) for an isolated single-node backup. For a
 replicated node, preserve its failed state and follow the [replica
@@ -41,7 +46,7 @@ valid for the live group.
 The public CLI has no `inspect`, `compact`, or `repair` commands for rewriting storage. Keep the manifest, log,
 snapshots, and persisted election state intact until you know which recovery procedure applies.
 
-## Data directory contents
+## Data Directory Contents
 
 Inventory the [persistence files](persistence.md#on-disk-layout) and include them all in the
 [backup](operational-runbook.md#backup). To identify an artifact without changing it, use the

@@ -1,9 +1,14 @@
 # Architecture
 
+<!-- description: Follow a cache request from the .NET client to the node that owns the key. -->
+
 A key has one place where its operation is decided. A client can reach a different node, so the request can cross a
 server-to-server boundary before any mutation runs. This page follows a request through those boundaries.
 
-## Packages and process boundaries
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="packages-and-process-boundaries"></a>
+
+## Packages and Processes
 
 | Package | Responsibility |
 | --- | --- |
@@ -16,7 +21,7 @@ The client and server compile shared C# cache messages and codecs. Neither runti
 An application can install a client without the server hosting and durability dependencies. See
 [Client and server model](client-server.md) for package selection.
 
-## Follow a request
+## Follow a Request
 
 1. The SDK opens a TCP connection with optional TLS and authenticates it if required. It sends a cache name, key, and
    operation using the binary cache contract.
@@ -31,7 +36,7 @@ An application can install a client without the server hosting and durability de
 See [Consistency](consistency.md) for acknowledgement, failover, and unknown outcomes. Use [Observability](observability.md)
 to separate listener health from logical operation and replication behavior.
 
-## Values and protocols
+## Values and Protocols
 
 The SDK controls application serialization. Encoded values have a kind, so one cache can store numbers, text, binary
 payloads, JSON bytes, or null. Names identify server caches independently of CLR type. Clients sharing one name must
@@ -45,13 +50,13 @@ Management HTTP and the optional RESP listener are separate surfaces.
 See the [API reference](api.md#wire-contract) for cache operations and [Serialization](serialization.md) for application
 types. The binary frames are internal to the SDK and server; coordinate package versions before upgrading.
 
-## Server ownership
+## Server Ownership
 
 The cluster layer owns ring placement, membership inputs, owner routing, and group leadership. Node orchestration
 connects those components to the listeners, local storage, admission, and diagnostics. The CLI owns process startup and
 shutdown, and the hosting package exposes those lifecycle boundaries to embedded .NET applications.
 
-## Replica sets
+## Replica Sets
 
 Each configured replica group keeps an ordered history for its owner range. With automatic failover enabled and enough
 votes, a follower can take leadership. A follower missing compacted history receives a state transfer before it

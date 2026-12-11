@@ -1,5 +1,7 @@
 # Cache Name Validation
 
+<!-- description: Check which cache names the SDK and server accept and how to interpret a rejection. -->
+
 Choose a cache name that every client can send in the same form. The SDK validates it at the API boundary, and
 the server validates it again on receipt. Use this reference to check accepted names and interpret rejections.
 

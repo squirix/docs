@@ -1,22 +1,22 @@
-# Clustering and routing
+# Clustering and Routing
 
 Choose a replica factor based on which failures the deployment must tolerate. A fixed topology assigns each key
 to one owner. Replication gives the owner a group that can retain its writes. Whether those keys stay available
 through a failure depends on the group size and failover settings.
 
-## Static topology
+## Static Topology
 
 Every node builds its ring from the configured cluster ID, virtual-node count, and peer identities. The ring maps keys
 to owners. Replication places copies of an owner's log, so it does not change the client key space. Update topology only
 through a supported deployment or migration procedure. See [Configuration](configuration.md#cluster-settings).
 
-## Client bootstrap endpoints
+## Client Bootstrap Endpoints
 
 Give the SDK addresses drawn from the same deployment. If it cannot reach one, it can try another within its operation
 budget. It does not use that list to assign keys. Start from the [connection example](getting-started.md#3-connect-and-use-a-typed-cache)
 and check [retry rules](bootstrap-client-failover.md) before choosing client timeouts.
 
-## Consistency guarantees
+## Consistency Guarantees
 
 Use replica factor to decide which failures the cluster should tolerate.
 
@@ -29,7 +29,10 @@ Use replica factor to decide which failures the cluster should tolerate.
 Persistence, write acknowledgement, and read confirmation are separate decisions. See [Consistency](consistency.md) for
 the guarantees an application can rely on.
 
-## Starting a replica group
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="starting-a-replica-group"></a>
+
+## Replica Group Startup
 
 An empty directory holds an unseeded copy. It does not vote, campaign, lead, or take entries. The same state occurs on a
 new node and on a node that lost its disk; the group must determine which case it is.
@@ -51,7 +54,7 @@ invalidate the election assumptions.
 Check `replica_readiness` in logs when `/health/ready` returns 503. `doctor` reports `member unseeded offered` or
 `member unseeded not-offered`. Use the [recovery runbook](operational-runbook.md#state-transfer) for the next checks.
 
-## Automatic failover
+## Automatic Failover
 
 Use RF of at least three with replication, persistence, and internode mTLS. On empty directories enable both
 `AutomaticFailoverEnabled` and `QuorumReadsEnabled` on every node. Their values are part of the topology fingerprint.
@@ -78,7 +81,7 @@ instead of returning an unconfirmed value.
 Watch per-group `squirix_replication_role` and `squirix_replication_term`, and check readiness during a transition.
 `doctor` reports directory state; it does not tell you which peer currently leads a live group.
 
-## Multi-node deployment
+## Multi-Node Deployment
 
 Use the [Compose deployment](containerization.md) to see three persistent RF=3 nodes with mTLS. Use matching versions,
 topology settings, and peer identities. The external client endpoint and the dedicated peer endpoint have different
@@ -93,7 +96,7 @@ squirix-server validate-config --settings docker/node-c/appsettings.json --stric
 Use host ports for clients outside Compose and service DNS names for clients on the Compose network. See
 [Internode mTLS](security/internode-mtls.md) before replacing the development trust material.
 
-## Ring agreement
+## Ring Agreement
 
 The ring fingerprint covers the cluster ID, virtual-node count, and set of peer node IDs. Peer order and addresses
 do not change key placement. The broader replication topology has additional inputs such as replica factor and generation.

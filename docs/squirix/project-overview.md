@@ -1,4 +1,6 @@
-# squirix
+# Overview
+
+<!-- description: Find the SDK and server packages, try a shared cache, and choose whether to enable persistence or replication. -->
 
 Squirix is a distributed cache for .NET applications. Start a server, connect clients, and use a named cache to
 share values between processes. Enable persistence or replication when the deployment needs the corresponding
@@ -20,7 +22,7 @@ Replica groups favor consistency over availability (CP in CAP, PC/EC in PACELC);
 
 [![Powered by NDepend](assets/powered-by-ndepend.png)](https://www.ndepend.com/)
 
-## NuGet packages
+## NuGet Packages
 
 Choose a package by process role. Most applications need only the SDK or the distributed caching adapter. Install the
 tool or server library on the host that owns cache state.
@@ -32,20 +34,20 @@ tool or server library on the host that owns cache state.
 | [`squirix.server.tool`](https://www.nuget.org/packages/squirix.server.tool/) | Standalone `squirix-server` global tool |
 | [`squirix.extensions.caching`](https://www.nuget.org/packages/squirix.extensions.caching/) | `IDistributedCache` provider for HybridCache L2 |
 
-## Quick start
+## Quick Start
 
 Start one loopback server and connect a client using matching package versions. The default profile stores entries in
 memory and is intended for local evaluation. Follow [Getting started](getting-started.md) for setup, exact commands, TLS
 and JWT examples, and an expected result. To keep entries through a restart, enable [persistence](persistence.md#enable-persistence)
 before writing them.
 
-## How it works
+## How It Works
 
 The client chooses the cache name and encodes the value. The receiving server routes each key to the owner or
 current group leader. Acknowledgement depends on the deployment's mode. See [Architecture](architecture.md) for the
 request path and [Consistency](consistency.md) for failure outcomes.
 
-## Microsoft distributed caching
+## Microsoft Distributed Caching
 
 Use the [IDistributedCache adapter](distributed-cache.md) to share HybridCache L2 across application processes. Each process still controls its own L1 expiration.
 

@@ -1,4 +1,4 @@
-# Client and server model
+# Client–Server Model
 
 Two application processes can share cached values by connecting to the same deployment and opening the same
 named cache. The client turns .NET values into payloads. The server owns the entries and decides where each
@@ -8,12 +8,15 @@ operation runs.
 application -> Squirix client SDK -> squirix server node(s)
 ```
 
-## Who is it for?
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="who-is-it-for"></a>
+
+## Use Cases
 
 Use this model if several .NET processes need to read and write the same named cache. Application processes run the
 SDK. A node runs the server and owns cache state. It can run independently or be hosted through the server library.
 
-## Why squirix?
+## Why Squirix?
 
 Use the SDK when application code wants typed values and expiration, while another process owns placement and storage.
 Start with one node for a shared in-memory cache. Add persistence if the same node must recover entries after restart.
@@ -33,15 +36,15 @@ Install according to the role the process owns. NuGet package IDs are lowercase;
 | `squirix.extensions.caching` | Microsoft `IDistributedCache` provider and HybridCache L2 |
 
 ```bash
-dotnet add package squirix --prerelease
+dotnet add package squirix
 ```
 
 ```bash
-dotnet tool install --global squirix.server.tool --prerelease
+dotnet tool install --global squirix.server.tool
 ```
 
 ```bash
-dotnet add package squirix.server --prerelease
+dotnet add package squirix.server
 ```
 
 Use matching versions when the server tool, SDK, or adapter are installed separately.
@@ -61,7 +64,10 @@ storage runtime.
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="features-in-01"></a>
 
-## Choose a starting point
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="choose-a-starting-point"></a>
+
+## Getting Started
 
 Choose features by what the application or operator needs to do.
 
@@ -74,6 +80,6 @@ Choose features by what the application or operator needs to do.
 | Decide what remains available when a node fails | [Clustering and routing](clustering.md#consistency-guarantees) |
 | Check whether a node can serve traffic | [Observability](observability.md#health-routes) |
 
-## Further reading
+## Further Reading
 
 Follow [Getting started](getting-started.md) for a first round trip, [Architecture](architecture.md) for request boundaries, or [API reference](api.md) for an operation's result.

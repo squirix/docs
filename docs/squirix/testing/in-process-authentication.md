@@ -1,4 +1,6 @@
-# Test host authentication
+# Test Host Authentication
+
+<!-- description: Give each test node its own authentication settings so parallel tests can run in isolation. -->
 
 Use a per-node `TestNodeSecurityOptions` override for authentication tests. This keeps parallel tests isolated from
 process-wide environment settings.

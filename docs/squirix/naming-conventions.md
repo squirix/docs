@@ -1,4 +1,6 @@
-# Naming: squirix product vs `Squirix` .NET surface
+# Naming Conventions
+
+<!-- description: Use the right spelling for the product, NuGet packages, source directories, and C# namespaces. -->
 
 Use the spelling that matches the thing a reader must locate or type. The package name and the C# namespace can
 appear in the same sentence with different capitalization.
@@ -21,7 +23,7 @@ Use declared names for namespaces, classes, assemblies, and project filenames, s
 `SquirixClient`, and `Squirix.Server.csproj`. Keep the declared casing of settings names, environment keys,
 and metrics. For example, `Squirix` is a settings section and `SQUIRIX_*` is an environment prefix.
 
-## Ambiguous cases
+## Ambiguous Cases
 
 In mixed prose, introduce the NuGet ID when the reader installs something and the namespace when they import it.
 Keep filenames, command names, and identifiers in code style so readers can copy their exact spelling.

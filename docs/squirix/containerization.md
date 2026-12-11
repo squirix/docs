@@ -16,7 +16,10 @@ Contents:
 - `docker/node-b/appsettings.json`
 - `docker/node-c/appsettings.json`
 
-## Build (from sources)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="build-from-sources"></a>
+
+## Build from Source
 
 Choose a source image when you need to run the exact checkout, including unreleased changes. Run the Compose build
 from the product repository root:
@@ -31,7 +34,10 @@ For a single image outside Compose:
 docker build -f docker/Dockerfile -t squirix-server .
 ```
 
-## Build (release — from NuGet tool)
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="build-release--from-nuget-tool"></a>
+
+## Build from NuGet
 
 For a reproducible deployment, build the image with an explicit `SQUIRIX_VERSION`. The image uses the tool package
 and runtime rather than your local source build.
@@ -102,13 +108,13 @@ docker run --rm \
 
 Use [the container client walkthrough](examples/docker-client/README.md) to verify a round trip.
 
-## Replica factors
+## Replica Factors
 
 An RF=1 container owns its keys without another copy. RF=2 is a synchronous mirror: both members are needed for writes
 and neither is elected to replace the other. The three-node RF=3 exercise enables [automatic failover](clustering.md#automatic-failover);
 a reachable majority is required. Process startup alone does not confirm that the group is ready.
 
-## HTTPS in containers
+## HTTPS in Containers
 
 The sample images contain a self-signed development PFX. For another host or service name, use a certificate whose SAN
 covers the name the client uses. Mount the appropriate certificate and configure `SQUIRIX_TLS_CERTIFICATE_PATH` and, when
@@ -133,7 +139,7 @@ normal clients should trust the intended certificate instead.
 curl -k -H "Authorization: Bearer <jwt>" https://localhost:5201/metrics
 ```
 
-## Multi-node internode mTLS
+## Multi-Node Internode mTLS
 
 For each remote peer, configure a dedicated mutual TLS endpoint with the shared cluster CA and a certificate for that
 node. The certificate CN must match the peer ID. The Compose examples mount development files; replace them with
@@ -157,16 +163,19 @@ Keep development fixtures inside the local exercise. A non-loopback cache bind r
 Protect binary and RESP traffic with TLS when it leaves the host, and use separately scoped mTLS credentials for
 peer traffic. Mount keys as secrets rather than copying them into a production image.
 
-## Generate per-environment secrets
+## Generate per-Environment Secrets
 
 Use independent credentials for development, staging, and production. The choices below cover application token signing and node-to-node identity separately.
 
-### Symmetric JWT signing key
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="symmetric-jwt-signing-key"></a>
+
+### JWT Signing Key
 
 Generate a new secret for the environment and configure its issuer and audience consistently. See the [signing-key
 procedure](security/jwt-signing-keys.md#generate-a-per-environment-symmetric-key).
 
-### Cluster mTLS certificates
+### Cluster mTLS Certificates
 
 Issue one certificate per node from the cluster CA. Match the CN to the node ID. Mount the CA and each node's own
 certificate and key, and point the peer listener at those paths. Use the [local

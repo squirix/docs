@@ -1,4 +1,4 @@
-# Performance
+# Benchmark Results
 
 Choose the benchmark that matches the deployment you are evaluating. A single-node cache and a cluster that confirms
 writes through a durable quorum do different work before replying. Compare results within the same workload and at
@@ -6,14 +6,20 @@ the same offered load.
 
 <!-- benchmark-results -->
 
-## What the workloads measure
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="what-the-workloads-measure"></a>
+
+## Benchmark Workloads
 
 | Scenario | What to compare |
 | --- | --- |
 | Single-node cache | Read latency under a mixed GET and SET workload with an in-memory cache. |
 | Durable quorum | Read and write latency in a three-node deployment with the scenario's documented confirmation rules. |
 
-## How to read a chart
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="how-to-read-a-chart"></a>
+
+## Reading the Charts
 
 p99 is the latency at or below which 99% of the measured requests completed. Check the offered load and the run
 details before comparing points. A missing point means there is no published result at that load. It gives no

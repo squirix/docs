@@ -1,4 +1,6 @@
-# Try a leader failure
+# Leader Failover Example
+
+<!-- description: Stop the leader of a three-node group and verify that the same client can still read and write. -->
 
 Start a three-node group and stop its current leader while a client is connected. Verify that the two surviving
 nodes can serve an existing value and accept a new write through the same client session.
@@ -28,7 +30,7 @@ The run fails on a missing or wrong value, a deadline, or failure to verify lead
 within its normal operation budget. The controller also bounds image builds, Docker commands, and evidence collection
 so that failures do not keep the exercise running indefinitely.
 
-## Evidence and limits
+## Evidence and Limits
 
 Read the printed evidence directory under `artifacts/docker-failover/`. The before and after readiness files identify
 the group leaders. Client and server logs record the operation and process outcomes. `result.json` records successful

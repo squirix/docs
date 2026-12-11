@@ -1,4 +1,6 @@
-# Cache connection authentication
+# Cache Connection Authentication
+
+<!-- description: Supply JWT credentials when opening a cache connection and plan for token expiry and renewal. -->
 
 Configure the client to obtain a current JWT whenever it opens a physical cache connection. The server validates
 that token before admitting cache operations and uses the connection identity for later requests. Plan for
@@ -12,7 +14,7 @@ Authorization, the accepted lifetime bounds and the active trust configuration a
 Update SDK and server together. The client presents its bearer token during the binary connection handshake.
 Use `--tls` and HTTPS SDK endpoints to encrypt bearer tokens and cache traffic.
 
-## Supply credentials
+## Supply Credentials
 
 Set `SquirixClientOptions.BearerTokenProvider` when creating the session. The client asks for a token each time it opens
 an authenticated physical cache connection. Provide a current token for the configured issuer and audience.
@@ -22,7 +24,7 @@ it to one identity. See the [configuration example](../configuration.md#remote-c
 
 Warm-up can prove that TCP is reachable without authenticating. Issue a cache operation to verify the credentials work.
 
-## Expiry and renewal
+## Expiry and Renewal
 
 The server validates issuer, audience, signature, and token lifetime when the connection authenticates. Admission also
 checks that requests are inside the accepted lifetime bounds, including the two-minute clock-skew allowance.
@@ -36,7 +38,10 @@ A rejected credential on a fresh connection ends the authentication attempt. Fix
 before retrying. Network failures, TLS failures, and temporary capacity refusals follow their transport policies.
 Connection identity does not add command ACLs, per-cache permissions, token introspection, or token revocation.
 
-## Signing keys and authority metadata
+<!-- markdownlint-disable-next-line MD033 -->
+<a id="signing-keys-and-authority-metadata"></a>
+
+## Keys and Metadata
 
 For a static key, change the host configuration and restart so its connections reopen under the new trust settings.
 For OIDC, the server uses discovery and cached verification keys. A configured issuer can add another accepted issuer,
@@ -57,6 +62,6 @@ associated with the connection.
 
 The management routes keep their HTTP rules, and peers use a separate [mTLS listener](internode-mtls.md).
 
-## Related documentation
+## Related Documentation
 
 Use [external auth settings](../configuration.md#external-authentication) to configure a node and [JWT rotation](jwt-signing-keys.md) to plan how its credentials change.

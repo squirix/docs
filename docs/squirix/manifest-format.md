@@ -1,4 +1,6 @@
-# Manifest on-disk format
+# Journal Manifest Format
+
+<!-- description: Read the two manifest slots and check their checksums to inspect persistent storage metadata. -->
 
 Inspect the current storage manifest in the single `man-current` file. Each of its two slots holds a full
 manifest. The tables below give the byte offsets used by the reader.

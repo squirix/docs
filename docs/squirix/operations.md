@@ -3,7 +3,7 @@
 Use this page to check packages, deployment limits, and upgrade prerequisites. If a node is already failing, see
 the [operational runbook](operational-runbook.md).
 
-## Build and test
+## Build and Test
 
 Use the SDK selected by the product's [global.json](https://github.com/squirix/squirix/blob/develop/global.json).
 Run these commands from the product checkout. Build against the default target before checking release packaging.
@@ -20,7 +20,7 @@ dotnet build squirix.slnx --configuration Release -p:SquirixTargetFramework=net1
 dotnet test --solution squirix.slnx --configuration Release --framework net11.0 --no-build -p:SquirixTargetFramework=net11.0
 ```
 
-## Release packages
+## Release Packages
 
 The release build packages the SDK, host library, tool, and caching adapter. Release packages carry .NET 10 and .NET 11
 assets. Match the package versions across the deployment.
@@ -31,7 +31,7 @@ dotnet run --file tools/internal/sqr-release-validate.cs --
 
 Use the published tool for a standalone node. Build a source host and client together when verifying unreleased changes.
 
-## Current limitations
+## Current Limitations
 
 Plan within the deployed mode's limits:
 
@@ -45,22 +45,22 @@ Use [Clustering](clustering.md), [Persistence](persistence.md), and [Performance
 <!-- markdownlint-disable-next-line MD033 -->
 <a id="roadmap-directional"></a>
 
-## Check release behavior
+## Check Release Behavior
 
 Read the [release notes](release-notes/v0.2.0.md) for released packages. When reporting code from an unreleased
 checkout, record the commit along with the server, client, and adapter versions.
 
-## Upgrades and recovery
+## Upgrades and Recovery
 
 Use the [upgrade runbook](operational-runbook.md#upgrade) to check compatibility and validate recovery before
 reopening traffic. Keep a stopped backup associated with the exact settings, package version, and serializer used to
 write it.
 
-## Contributing and feedback
+## Contributing and Feedback
 
 Send a minimal reproduction and deployment details through [GitHub
 Issues](https://github.com/squirix/squirix/issues). See [Contributing](contributing.md) for where to make a change.
 
-## Naming conventions
+## Naming Conventions
 
 Use the [naming reference](naming-conventions.md) when writing commands, package names, and C# examples.
