@@ -3,44 +3,59 @@
   <desc id="desc">The .NET SDK sends a write with operation ID 42. The replica group commits the write, but the response is lost. The SDK retries with ID 42. Within the replay window the group returns the original success without applying the write again.</desc>
   <defs>
     <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
-      <circle cx="1" cy="1" r="1" fill="#33415c" opacity=".54"/>
+      <circle cx="1" cy="1" r="1" fill="var(--grid)" opacity=".54"/>
     </pattern>
   </defs>
   <style>
-    text { font-family: system-ui, "Segoe UI", sans-serif; fill: #f1f5ff; }
+    :root {
+      color-scheme: light dark;
+      --canvas: light-dark(#f0eee9, #0c1516);
+      --divider: light-dark(#cddbd9, #2b4446);
+      --grid: light-dark(#bbcfcf, #304749);
+      --surface: light-dark(#f7f5f1, #132123);
+      --ink: light-dark(#132527, #ebf4f3);
+      --secondary: light-dark(#465f61, #aac0c0);
+      --track: light-dark(#467c7e, #6eb4b6);
+      --aqua: light-dark(#246266, #85ced1);
+      --success: light-dark(#174e51, #a7e1e3);
+      --teal-wash: light-dark(#deeeec, #1a3638);
+      --fault: light-dark(#8b402d, #efb49e);
+      --fault-wash: light-dark(#f4e3db, #392724);
+    }
+    text { font-family: system-ui, "Segoe UI", sans-serif; fill: var(--ink); }
     .label { font-size: 16px; font-weight: 700; letter-spacing: 1.5px; }
     .heading { font-size: 24px; font-weight: 700; }
-    .detail { font-size: 18px; fill: #c1cce0; }
+    .detail { font-size: 18px; fill: var(--secondary); }
     .code { font-family: ui-monospace, Consolas, monospace; font-size: 18px; }
-    .accent { fill: #cdbaff; }
-    .ok { fill: #8ef0d5; }
-    .fault { fill: #ffb3c0; }
-    .card { fill: #14203a; stroke: #3b4d70; stroke-width: 1.5; }
+    .accent { fill: var(--aqua); }
+    .ok { fill: var(--success); }
+    .fault { fill: var(--fault); }
+    .card { fill: var(--surface); stroke: var(--divider); stroke-width: 1.5; }
     .line { fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   </style>
-  <rect x="1" y="1" width="958" height="369" rx="24" fill="#0d162a" stroke="#273653" stroke-width="2"/>
+  <rect x="1" y="1" width="958" height="369" rx="24" fill="var(--canvas)" stroke="var(--divider)" stroke-width="2"/>
   <rect x="2" y="2" width="956" height="367" rx="23" fill="url(#grid)"/>
   <rect x="48" y="28" width="221" height="56" rx="12" class="card"/>
   <rect x="681" y="28" width="231" height="56" rx="12" class="card"/>
   <text x="158" y="64" text-anchor="middle" class="heading">.NET SDK</text>
   <text x="796" y="64" text-anchor="middle" class="heading">Replica group</text>
-  <path d="M158 86v245m638-245v245" class="line" stroke="#6b7ba3" stroke-dasharray="5 7"/>
+  <path d="M158 86v245m638-245v245" class="line" stroke="var(--track)" stroke-dasharray="5 7"/>
 
   <text x="477" y="114" text-anchor="middle" class="code accent">Write · operation ID 42</text>
-  <path d="M163 128h628m-7-6 7 6-7 6" class="line" stroke="#cdbaff"/>
-  <circle cx="796" cy="128" r="4" fill="#cdbaff"/>
-  <rect x="700" y="143" width="192" height="36" rx="8" fill="#143d43"/>
+  <path d="M163 128h628m-7-6 7 6-7 6" class="line" stroke="var(--aqua)"/>
+  <circle cx="796" cy="128" r="4" fill="var(--aqua)"/>
+  <rect x="700" y="143" width="192" height="36" rx="8" fill="var(--teal-wash)"/>
   <text x="796" y="166" text-anchor="middle" class="label ok">COMMITTED</text>
 
-  <text x="477" y="185" text-anchor="middle" class="detail" style="fill:#ffb3c0">Response lost</text>
-  <path d="M791 199H312" class="line" stroke="#e3899e" stroke-dasharray="6 7"/>
-  <circle cx="300" cy="199" r="11" fill="#38243a" stroke="#e3899e"/>
-  <path d="m296 195 8 8m0-8-8 8" class="line" stroke="#ffb3c0"/>
+  <text x="477" y="185" text-anchor="middle" class="detail" style="fill:var(--fault)">Response lost</text>
+  <path d="M791 199H312" class="line" stroke="var(--fault)" stroke-dasharray="6 7"/>
+  <circle cx="300" cy="199" r="11" fill="var(--fault-wash)" stroke="var(--fault)"/>
+  <path d="m296 195 8 8m0-8-8 8" class="line" stroke="var(--fault)"/>
 
   <text x="477" y="245" text-anchor="middle" class="code accent">Retry · operation ID 42</text>
-  <path d="M163 259h628m-7-6 7 6-7 6" class="line" stroke="#cdbaff"/>
-  <circle cx="796" cy="259" r="4" fill="#cdbaff"/>
-  <text x="477" y="304" text-anchor="middle" class="detail" style="fill:#8ef0d5">Original success returned</text>
-  <path d="M791 318H163m7-6-7 6 7 6" class="line" stroke="#8ef0d5"/>
-  <circle cx="158" cy="318" r="4" fill="#8ef0d5"/>
+  <path d="M163 259h628m-7-6 7 6-7 6" class="line" stroke="var(--aqua)"/>
+  <circle cx="796" cy="259" r="4" fill="var(--aqua)"/>
+  <text x="477" y="304" text-anchor="middle" class="detail" style="fill:var(--success)">Original success returned</text>
+  <path d="M791 318H163m7-6-7 6 7 6" class="line" stroke="var(--success)"/>
+  <circle cx="158" cy="318" r="4" fill="var(--success)"/>
 </svg>
