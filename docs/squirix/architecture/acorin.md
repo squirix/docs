@@ -1,32 +1,45 @@
-# Acorin Storage Engine
+# Acorin storage engine
 
-<!-- description: Learn how Acorin stores cache entries in RAM and on local disk, and what happens when a node restarts. -->
+<!-- description: Learn why Squirix uses Acorin, where cache values live, and how disk pressure affects a node. -->
 
-Acorin is the local storage engine for Squirix Server. Each node uses it to look up entries by cache name and key.
-Applications keep using the same cache API. This page describes the implementation proposed in
-[PR #1946](https://github.com/squirix/squirix/pull/1946).
+Acorin is the storage engine for the local cache on each Squirix Server node. The node's cache sends Acorin operations such as reading and
+replacing values, deleting keys, and changing expiration. A record belongs to a cache name and key. Applications continue to use the existing SDK
+and RESP interfaces.
 
-## Where a Value Lives
+Acorin keeps frequently accessed data in RAM and can use local SSD for values that do not fit in its resident budget. This lets a node serve a
+working set larger than RAM. Accessing a value stored on SSD can take longer than reading a resident value.
 
-Acorin keeps values in RAM while they fit in its memory budget. It can move values to temporary files on local disk
-to make room. A read of a value on disk takes the disk path. Acorin can bring the value back into RAM when it has room.
+## RAM, SSD, and expiration
 
-A read from RAM can share the stored bytes with the response. An overwrite publishes a new value, so a response already
-being sent still has the bytes it read. Squirix checks the entry's expiration before returning it.
+All named caches on a node share one Acorin instance. The engine keeps the key index and expiration metadata in memory. Its resident value store
+has a shared 128 MiB budget. The process also needs memory for metadata, buffers and runtime allocations. See [Memory
+Pressure](../configuration.md#memory-pressure) for admission settings.
 
-## What Happens on Restart
+| Event | What a later read returns |
+| --- | --- |
+| A live value moves from RAM to SSD | The same value. Acorin reads it from SSD and may bring it back into RAM when space permits. |
+| The cache evicts a key to free capacity | A miss. |
+| The key expires under the cache's expiry policy | A miss, even if its bytes have yet to be reclaimed. |
 
-With ephemeral storage, entries are lost when the process stops, including entries Acorin moved to disk. A persistent
-node rebuilds its cache from the snapshot and journal. In a replicated deployment, the replica-group log also supplies
-committed changes. See [Persistence](../persistence.md) for recovery and backup procedures.
+A read of a resident value can share the stored bytes with the response. A later overwrite publishes replacement bytes, so the original response
+can finish using the value it acquired.
 
-## Temporary Storage and Disk Pressure
+## Temporary files and disk pressure
 
-Acorin creates working files under the server process's temporary directory. That directory needs write access and
-free space even when persistence is disabled. The temporary files have their own budget, separate from the journal
-quota. Acorin compacts these files by copying live records and reclaiming space occupied by deleted or replaced records.
+Acorin uses working files under the server process's temporary directory. Give that volume write access and free space even when persistence is
+disabled. Acorin reclaims space in its backing files by compacting records that were deleted or replaced.
 
-If Acorin reaches its backing budget, an ephemeral write can fail with a resource exhaustion error. During recovery
-or application of an already committed write, Squirix can keep the value in RAM when the temporary backing store
-cannot accept it. Check the process's temporary volume as well as the [persistent data directory](../storage-maintenance.md#data-directory-contents)
-when investigating storage pressure.
+The default backing write budget is 1 GiB per node. Compaction needs space for replacement records while readers finish using older files. A
+burst of overwrites can therefore exhaust the write budget even when the live values occupy less space. Free space on the volume alone cannot
+rule out this condition.
+
+The temporary backing files and the journal have separate budgets. If an ephemeral write cannot be admitted, Squirix can return a resource
+exhaustion error. When applying an already committed write, Squirix can use resident storage if the temporary backing store cannot accept the
+value. Check the process's temporary volume and the [persistent data directory](../storage-maintenance.md#data-directory-contents) separately
+when investigating disk pressure.
+
+## Restart and recovery
+
+On an ephemeral node, stopping the process discards its local cache, including values moved to SSD. A persistent node rebuilds its cache from the
+existing snapshot and journal. A replicated node can also recover committed changes from its replica group. See [Persistence](../persistence.md)
+for recovery and backup procedures.

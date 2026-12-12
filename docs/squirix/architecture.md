@@ -57,7 +57,7 @@ The cluster layer owns ring placement, membership inputs, owner routing, and gro
 connects those components to the listeners, local storage, admission, and diagnostics. The CLI owns process startup and
 shutdown, and the hosting package exposes those lifecycle boundaries to embedded .NET applications.
 
-[Acorin Storage Engine](architecture/acorin.md) describes the proposed local storage engine and its RAM and disk
+[Acorin Storage Engine](architecture/acorin.md) describes the node's local storage engine and its RAM and disk
 behavior.
 
 ## Replica Sets

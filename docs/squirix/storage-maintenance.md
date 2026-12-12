@@ -6,6 +6,9 @@ If a persistent node fails to start, capture its startup error and run configura
 settings. The node handles snapshots and journal retention online. Choose a recovery procedure before changing
 files in the data directory.
 
+Acorin also uses working files on the server process's temporary volume.
+See [Acorin disk pressure](architecture/acorin.md#temporary-files-and-disk-pressure) to identify which volume is filling.
+
 ## Automatic Journal Retention
 
 First establish whether disk usage comes from the journal tail, snapshots, or replica logs. The local journal quota
