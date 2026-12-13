@@ -7,6 +7,9 @@ replica-group log for durable writes.
 By default, squirix server nodes run as an in-memory cache without writing journal, manifest, or snapshot files. Enable
 persistence explicitly when a node should survive restarts with local durability.
 
+For Acorin's temporary disk usage, see [Acorin Storage Engine](architecture/acorin.md).
+Those files are separate from the journal and snapshot data used for recovery.
+
 With RF=1, durability is **per node**: no replication and no automatic failover. For RF>1 replication and the RF>=3
 [automatic failover and quorum reads](configuration.md#automatic-failover-and-quorum-reads), see [configuration.md](configuration.md).
 

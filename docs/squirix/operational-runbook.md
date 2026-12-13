@@ -178,6 +178,12 @@ identifies this wait. If the wait ends with `journal-full`, inspect snapshot fai
 A transfer can also leave the follower in critical memory pressure: replica apply does not shed already committed data
 through normal write admission. See [Memory pressure](#memory-pressure).
 
+## Acorin Backing Store Pressure
+
+If the server reports that Acorin has no space for a write, check free space and write access on the server process's temporary
+volume. Compaction can temporarily charge both the old and replacement files against the backing store budget.
+See [Acorin storage engine](architecture/acorin.md#temporary-files-and-disk-pressure) for the quota and recovery behavior.
+
 ## Activated Topology Stamp
 
 Read the mismatch named in the error. The activated directory records replica count, configuration generation, and

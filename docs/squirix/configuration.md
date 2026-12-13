@@ -99,6 +99,9 @@ await using var client = await SquirixClient.ConnectAsync(
 
 ## Memory Pressure
 
+[Acorin](architecture/acorin.md) uses a shared resident value budget and temporary files even when memory accounting is disabled.
+The accounting switch controls cache memory accounting independently of those storage budgets.
+
 Cache memory accounting is disabled by default. Enable it with `squirix-server run --memory-accounting` or
 set `SquirixServerOptions.MemoryAccountingEnabled` before starting an embedded node. An explicit host option takes
 precedence over `SQUIRIX_MEMORY_PRESSURE_ACCOUNTING_ENABLED`, which overrides `memoryAccountingEnabled` in the

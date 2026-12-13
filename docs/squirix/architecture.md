@@ -29,8 +29,9 @@ An application can install a client without the server hosting and durability de
    that may require finding its current leader.
 3. If needed, the entry node forwards to a peer through the dedicated mTLS transport. The peer checks the routing
    context before executing the operation.
-4. The owner executes the cache operation. In memory-only mode the node holds only process state. With local persistence
-   it applies after the journal flush. In replica mode it executes through the group's commit and apply pipeline.
+4. The owner executes the cache operation. An ephemeral node discards its entries on restart. With local
+   persistence it applies after the journal flush. In replica mode it executes through the group's commit and apply
+   pipeline.
 5. A response carries an operation result or error. A missing response is not evidence that a mutation was rolled back.
 
 See [Consistency](consistency.md) for acknowledgement, failover, and unknown outcomes. Use [Observability](observability.md)
@@ -55,6 +56,9 @@ types. The binary frames are internal to the SDK and server; coordinate package 
 The cluster layer owns ring placement, membership inputs, owner routing, and group leadership. Node orchestration
 connects those components to the listeners, local storage, admission, and diagnostics. The CLI owns process startup and
 shutdown, and the hosting package exposes those lifecycle boundaries to embedded .NET applications.
+
+[Acorin Storage Engine](architecture/acorin.md) describes the node's local storage engine and its RAM and disk
+behavior.
 
 ## Replica Sets
 
