@@ -26,7 +26,8 @@ u32 crc32c           // CRC32C over body
 
 ### Binary Frame Body
 
-The body identifies a mutation with an opcode and the target namespace and key. Decode the remaining bytes from the opcode's format.
+The body identifies a mutation with an opcode and the target namespace and key. Mutation frames require a non-empty namespace.
+Idempotency outcome and start records may have an empty namespace. Decode the remaining bytes from the opcode's format.
 
 ```text
 u64 sequence

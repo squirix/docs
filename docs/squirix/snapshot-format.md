@@ -35,7 +35,7 @@ Decode each record by its kind and body length. Check the record body CRC before
 
 ## Entry Body
 
-The entry record identifies the namespace and key before the encoded cache-entry payload.
+The entry record identifies the namespace and key before the encoded cache-entry payload. The namespace must be non-empty.
 
 | Field     | Encoding                                      |
 | --------- | --------------------------------------------- |

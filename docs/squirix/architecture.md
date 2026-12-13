@@ -29,7 +29,7 @@ An application can install a client without the server hosting and durability de
    that may require finding its current leader.
 3. If needed, the entry node forwards to a peer through the dedicated mTLS transport. The peer checks the routing
    context before executing the operation.
-4. The owner executes the cache operation. In ephemeral mode the entries last for the life of the process. With local
+4. The owner executes the cache operation. An ephemeral node discards its entries on restart. With local
    persistence it applies after the journal flush. In replica mode it executes through the group's commit and apply
    pipeline.
 5. A response carries an operation result or error. A missing response is not evidence that a mutation was rolled back.

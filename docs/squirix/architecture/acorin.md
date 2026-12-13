@@ -2,7 +2,7 @@
 
 <!-- description: Learn why Squirix uses Acorin, where cache values live, and how disk pressure affects a node. -->
 
-Acorin is the storage engine for the local cache on each Squirix Server node. The node's cache sends Acorin operations such as reading and
+Acorin is the storage engine for the local cache on each Squirix Server node. The node shares one `NodeCache`, which delegates to Acorin for operations such as reading and
 replacing values, deleting keys, and changing expiration. A record belongs to a cache name and key. Applications continue to use the existing SDK
 and RESP interfaces.
 
@@ -11,9 +11,9 @@ working set larger than RAM. Accessing a value stored on SSD can take longer tha
 
 ## RAM, SSD, and expiration
 
-All named caches on a node share one Acorin instance. The engine keeps the key index and expiration metadata in memory. Its resident value store
-has a shared 128 MiB budget. The process also needs memory for metadata, buffers and runtime allocations. See [Memory
-Pressure](../configuration.md#memory-pressure) for admission settings.
+All named caches on a node share one Acorin instance. Its resident payload store has a shared 128 MiB budget. The process also
+needs memory for metadata, buffers and runtime allocations. See [Memory Pressure](../configuration.md#memory-pressure) for
+admission settings.
 
 | Event | What a later read returns |
 | --- | --- |
@@ -33,7 +33,8 @@ The default backing write budget is 1 GiB per node. Compaction needs space for r
 burst of overwrites can therefore exhaust the write budget even when the live values occupy less space. Free space on the volume alone cannot
 rule out this condition.
 
-The temporary backing files and the journal have separate budgets. If an ephemeral write cannot be admitted, Squirix can return a resource
+The temporary backing files and the journal have separate budgets. A write can briefly wait for compaction to free space. If an
+ephemeral write cannot be admitted, Squirix can return a resource
 exhaustion error. When applying an already committed write, Squirix can use resident storage if the temporary backing store cannot accept the
 value. Check the process's temporary volume and the [persistent data directory](../storage-maintenance.md#data-directory-contents) separately
 when investigating disk pressure.
