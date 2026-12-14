@@ -18,6 +18,53 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25
+      - name: Lint Markdown
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25
         with:
           config: .markdownlint-cli2.jsonc
+      - name: Check local links and image references
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2
+        with:
+          args: --offline --no-progress './**/*.md'
+          token: ''
+      - name: Validate image files
+        run: |
+          python3 -m venv "$RUNNER_TEMP/docs-ci"
+          "$RUNNER_TEMP/docs-ci/bin/python" -m pip install --disable-pip-version-check Pillow==12.1.1
+          "$RUNNER_TEMP/docs-ci/bin/python" - <<'PY'
+          import subprocess
+          import warnings
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          from PIL import Image
+
+          formats = {
+              ".avif": "AVIF", ".gif": "GIF", ".jpeg": "JPEG", ".jpg": "JPEG",
+              ".png": "PNG", ".webp": "WEBP",
+          }
+          tracked = subprocess.check_output(["git", "ls-files", "-z"]).decode("utf-8")
+          errors = []
+          warnings.simplefilter("error", Image.DecompressionBombWarning)
+          for filename in filter(None, tracked.split("\0")):
+              path = Path(filename)
+              suffix = path.suffix.lower()
+              if suffix not in formats and suffix != ".svg":
+                  continue
+              try:
+                  if suffix == ".svg":
+                      if ElementTree.parse(path).getroot().tag != "{http://www.w3.org/2000/svg}svg":
+                          raise ValueError("expected an SVG root element")
+                  else:
+                      with Image.open(path, formats=[formats[suffix]]) as image:
+                          image.verify()
+                      with Image.open(path, formats=[formats[suffix]]) as image:
+                          for frame in range(getattr(image, "n_frames", 1)):
+                              image.seek(frame)
+                              image.load()
+              except (OSError, SyntaxError, ValueError, ElementTree.ParseError,
+                      Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
+                  errors.append(f"{path}: {error}")
+          if errors:
+              raise SystemExit("\n".join(errors))
+          PY
