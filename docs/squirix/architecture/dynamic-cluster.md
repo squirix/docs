@@ -8,6 +8,8 @@ Use the same Squirix server build on all nodes. Give each node a fresh persisten
 Squirix refuses to initialize or join from a volume that holds a static cluster or standalone cache. Keep those volumes with their original deployment.
 The new cache starts empty. See the [0.3.0 breaking changes](../release-notes/v0.3.0.md) before moving clients from a 0.2 deployment.
 
+For the embedded API and HTTPS routes, see [Dynamic cluster management](../cluster-management.md).
+
 ## Prepare the listeners
 
 Each node uses a native HTTPS listener, a dedicated peer listener with mutual TLS, and a TLS RESP listener at distinct addresses.
