@@ -39,15 +39,48 @@ var policy = snapshot.Placement.Policy;
 ```
 
 Use `GetSnapshotAsync` or `GetTopologyAsync` for local observations. Confirmed
-reads use a fresh catalog quorum barrier. Replica observations remain local.
+reads use a fresh catalog quorum barrier. The reporting node supplies local log indexes.
 Use `GetMetadataGroupAsync()` for metadata and `GetGroupAsync(groupId)` for a
 data group. For large views, page with `GetNodesAsync`, `GetGroupsAsync` or
 `GetRangesAsync`. Pass `page.Continuation.ToQuery()` when a continuation exists.
-Restart on a revision change.
+For a `ProjectionTooLarge` result, set `PageQuery.ExpectedCatalogRevision`
+to `read.CatalogRevision` and use the same confirmation mode for each page.
+Restart with a new snapshot on a revision change.
+
+## Inspect replica progress
+
+`group.LocalReplica` describes the reporting node's own log and election
+state. `group.Observation` describes a data group sampled by the catalog
+coordinator, including groups hosted entirely on other nodes.
+
+```csharp
+foreach (var group in snapshot.Topology.DataGroups)
+{
+    if (group.Observation is not { } sample)
+        continue;
+
+    Console.WriteLine($"{group.GroupId} leader {sample.LeaderId}, term {sample.Term}");
+    foreach (var (nodeId, entries) in sample.FollowerBacklog)
+        Console.WriteLine($"{nodeId} has {entries} local entries awaiting application");
+}
+```
+
+`MaxLagEntries` includes the leader's estimate of entries missing from
+followers. A follower's local backlog excludes entries still in transit.
+A zero backlog alone cannot prove that the replica is caught up.
+
+Use `Member.LastObservedAtUtc` to show when a host contributed to a complete
+placement sample. The coordinator samples every 10 seconds. Startup,
+missing hosts, catalog changes or samples older than 20 seconds can leave
+these fields empty. Show unknown availability in that case. The sampled
+leader describes a past election term and cannot authorize a command.
+Metadata groups expose only local election evidence.
 
 ## Watch for changes
 
-Pass `snapshot.EventCursor` to `cluster.WatchAsync(cursor, token)`. Use the
+Pass `read.EventCursor` to `cluster.WatchAsync(cursor, token)` after a successful
+read or after paging an oversized snapshot. Keep the cursor captured before
+the first page so you can observe changes made during the scan. Use the
 cursor returned by each processed event to resume. Keep the same configured
 endpoints in the same order. Take a new snapshot on `ResyncRequired` or when
 the source becomes unavailable. A cursor belongs to one source generation.
@@ -55,6 +88,8 @@ the source becomes unavailable. A cursor belongs to one source generation.
 ## Submit a change
 
 Edit a confirmed policy and submit it with `ApplyPlacementAsync(policy, token)`.
+With multiple endpoints the SDK locates the catalog leader before sending
+a command if it has no confirmed route. It never replays a write automatically.
 The catalog checks the original revisions. Read again before deciding how to
 handle a conflict. For a simple pause or resume, call `PauseRebalancingAsync`
 or `ResumeRebalancingAsync`.
@@ -69,15 +104,32 @@ Long commands wait for completion. Cancellation stops waiting. A committed
 command can still finish. A blocked expansion needs intervention. Inspect
 `result.Operation` for the reason and retain its reference to follow progress.
 
+Use `GetPlacementHostAsync(nodeId)` to read a node's budget. Founders have
+no join operation, so their `AdmissionId` is null. Only joined nodes can
+be enrolled.
+
 ## Reconcile a result
 
-When the outcome is unknown, avoid submitting a new change. Look up
-`Operation.OperationRef` or `ChangeEvent.OperationRef` with `GetOperationAsync`.
-Both overloads default to confirmed reads. Set `OperationQuery.Confirmed` to
-false for a local observation.
+For a command that records an operation, check an uncertain outcome without
+sending the command again.
 
-If the reply was lost, query `GetOperationsAsync` with a `PageQuery` containing
-`Confirmed = true`, the operation kind and `result.OperationId`. For recovery
+```csharp
+if (result.Code == CommandCode.Unknown)
+{
+    var readBack = await cluster.GetOperationAsync(result, token);
+    if (readBack.IsSuccess)
+        Console.WriteLine(readBack.Operation.Stage);
+}
+```
+
+`result.RequestId` preserves the caller's original ID. A rebalance can start
+a separate placement. In that case `result.OperationRef` identifies the
+placement, even if its first progress read failed. When a reply is lost
+before a reference arrives, the SDK searches confirmed history for a unique
+match. Missing history does not prove that the command failed.
+
+You can also pass an operation or event reference to `GetOperationAsync`.
+Set `OperationQuery.Confirmed` to false for a local observation. For recovery
 after cancellation or process restart, persist the explicit request and its
 operation ID before sending it. Reuse the same request for an exact retry.
 
