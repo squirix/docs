@@ -6,6 +6,11 @@ cache operations over binary TCP with optional TLS. Health and metrics use HTTP.
 
 The [`IDistributedCache` adapter](distributed-cache.md) for ASP.NET Core and HybridCache is available on NuGet starting with `0.2.0-preview.1`.
 
+## Dynamic cluster management
+
+[Manage a dynamic cluster](cluster-management.md) from a .NET host or a dashboard. Read snapshots, watch changes and track operations.
+See [Cluster management permissions](cluster-permissions.md) for read access and command grants.
+
 ## Client SDK
 
 Open one session with `SquirixClient.ConnectAsync`, then select a named cache and the type your application uses for its values.
