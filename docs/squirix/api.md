@@ -9,7 +9,7 @@ The [`IDistributedCache` adapter](distributed-cache.md) for ASP.NET Core and Hyb
 ## Dynamic cluster management
 
 [Manage a dynamic cluster](cluster-management.md) from a .NET host or a dashboard. Read snapshots, watch changes and track operations.
-See [HTTPS routes and permissions](cluster-permissions.md) for read access and command grants.
+See [Cluster management permissions](cluster-permissions.md) for read access and command grants.
 
 ## Client SDK
 
